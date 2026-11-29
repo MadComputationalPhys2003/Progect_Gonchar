@@ -23,6 +23,9 @@ public:
     void accept() override;
     void applyTo(FaustSpinSim::SimulationConfig &config) const;
     bool validateInputs();
+private slots:
+    void on_buttonBox_accepted();
+
 private:
     void updateDimensionControls(int index);
     void readLattice(FaustSpinSim::SimulationConfig &config) const;

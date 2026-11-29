@@ -92,6 +92,9 @@ FaustSpinParametersDialog::FaustSpinParametersDialog(
     , magneticField_(config.magneticField)
 {
     ui->setupUi(this);
+    setWindowFlags(windowFlags()
+                   | Qt::WindowSystemMenuHint
+                   | Qt::WindowMinMaxButtonsHint);
     ui->checkBoxExchange->setChecked(config.exchangeEnabled);
     ui->checkBoxAnisotropy->setChecked(config.anisotropyEnabled);
     ui->checkBoxZeenmam->setChecked(config.zeemanEnabled);
@@ -410,3 +413,5 @@ bool FaustSpinParametersDialog::readMagneticField()
     };
     return true;
 }
+
+

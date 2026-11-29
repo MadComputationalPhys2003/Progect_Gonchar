@@ -187,4 +187,65 @@ namespace Curves1 {
 		}
 		return tmmdvb_abs_abs;
 	}
+	// Signed field in T and longitudinal magnetic moment in meV/T.
+	inline std::vector<std::pair<double, double>> hysteresis(const FaustSpinSim::SimulationResult& res,
+		double B_max, double B_min, const FaustSpinSim::Vector3& field_direction, std::uint64_t N_points)
+	{
+		if (N_points < 2 || !std::isfinite(B_min) || !std::isfinite(B_max) || B_min >= B_max) {
+			throw std::invalid_argument("Expected finite B_min < B_max and at least two points");
+		}
+		const double norm = std::hypot(field_direction[0], field_direction[1], field_direction[2]);
+		if (!std::isfinite(norm) || norm == 0.0) {
+			throw std::invalid_argument("Field direction must be finite and nonzero");
+		}
+		const FaustSpinSim::Vector3 unit_direction{
+			field_direction[0] / norm,
+			field_direction[1] / norm,
+			field_direction[2] / norm
+		};
+
+		std::vector<std::pair<double, double>> loop;
+		if (N_points > (loop.max_size() + 1) / 2) {
+			throw std::length_error("Too many field points");
+		}
+		const auto count = static_cast<std::size_t>(N_points);
+		const std::size_t turn = count - 1;
+		loop.reserve(count + turn);
+
+		auto config = res.config;
+		config.zeemanEnabled = true;
+		if (!res.frames.empty()) {
+			config.initialSpinDirections = res.frames.back().spinDirections;
+		}
+
+		const auto add_point = [&](double B) {
+			config.magneticField = B * unit_direction;
+			FaustSpinSim::Simulation simulation(config);
+			auto point_result = simulation.run();
+			if (!point_result.converged) {
+				throw std::runtime_error(
+					"Spin minimization did not converge at B = " + std::to_string(B) + " T");
+			}
+			const std::size_t last_frame = point_result.frames.size() - 1;
+			const auto moment = IonMagneticMoment::total_magnetic_moment(point_result, last_frame);
+			const double mu_parallel = Vector3D_Decart::scalar_product(moment, unit_direction);
+			if (!std::isfinite(mu_parallel)) {
+				throw std::runtime_error("Magnetic moment must be finite");
+			}
+			loop.emplace_back(B, mu_parallel);
+			config.initialSpinDirections = std::move(point_result.frames.back().spinDirections);
+			};
+		const auto field_at = [&](std::size_t i) {
+			const double t = 1.0 * static_cast<double>(i) / static_cast<double>(turn);
+			return std::lerp(B_min, B_max, t);
+			};
+
+		for (std::size_t i = 0; i < count; i++) {
+			add_point(field_at(turn - i));
+		}
+		for (std::size_t i = 1; i < count; i++) {
+			add_point(field_at(i));
+		}
+		return loop;
+	}
 }
