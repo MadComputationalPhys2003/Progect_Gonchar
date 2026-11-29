@@ -4,6 +4,7 @@
 #include "faust_spin_single_ion_anisotropy_dialog.h"
 #include "faust_spin_g_factor_dialog.h"
 #include "spin_parameters_dialog.h"
+#include <QDialogButtonBox>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QMessageBox>
@@ -13,6 +14,7 @@
 #include <QCheckBox>
 #include <QDoubleSpinBox>
 #include <QSizePolicy>
+#include <QScrollArea>
 #include <cmath>
 #include <limits>
 #include <algorithm>
@@ -92,9 +94,52 @@ FaustSpinParametersDialog::FaustSpinParametersDialog(
     , magneticField_(config.magneticField)
 {
     ui->setupUi(this);
+    auto *contents = ui->scrollAreaWidgetContents;
+    const auto bounds = contents->childrenRect();
+    const QSize requiredSize{bounds.right() + 1, bounds.bottom() + 1};
+
+    contents->setMinimumSize(contents->minimumSize().expandedTo(requiredSize));
+    ui->scrollArea->setMinimumSize(0, 0);
     setWindowFlags(windowFlags()
                    | Qt::WindowSystemMenuHint
                    | Qt::WindowMinMaxButtonsHint);
+    connect(ui->buttonBox, &QDialogButtonBox::accepted,
+            this, &FaustSpinParametersDialog::accept);
+    connect(ui->buttonBox, &QDialogButtonBox::rejected,
+            this, &QDialog::reject);
+
+    const std::array additionalCalculusSections{
+        std::array{ui->checkBoxIonMagnetMoment,
+                   ui->checkBoxIonMagnetMomentAllFrames,
+                   ui->checkBoxIonMagnetMomentLastFrame},
+        std::array{ui->checkBoxTotalMagnetMoment,
+                   ui->checkBoxIonTotalMagnetMomentAllFrames,
+                   ui->checkBoxIonTotalMagnetMomentLastFrame},
+        std::array{ui->checkBox, ui->checkBox_3, ui->checkBox_2}, // Angles between ions
+    };
+
+    auto *enableAdditionalCalculus = ui->checkBoxAdditionalCalculus;
+    const auto updateAdditionalCalculus = [enableAdditionalCalculus, additionalCalculusSections] {
+        const bool enabled = enableAdditionalCalculus->isChecked();
+        for (const auto &[section, allFrames, lastFrame] : additionalCalculusSections) {
+            section->setVisible(enabled);
+            const bool showFrames = enabled && section->isChecked();
+            allFrames->setVisible(showFrames);
+            lastFrame->setVisible(showFrames);
+        }
+    };
+
+    connect(enableAdditionalCalculus, &QCheckBox::toggled, this, updateAdditionalCalculus);
+    for (const auto &section : additionalCalculusSections) {
+        connect(section.front(), &QCheckBox::toggled, this, updateAdditionalCalculus);
+        for (auto *checkBox : section) {
+            auto policy = checkBox->sizePolicy();
+            policy.setRetainSizeWhenHidden(true);
+            checkBox->setSizePolicy(policy);
+        }
+    }
+    updateAdditionalCalculus();
+
     ui->checkBoxExchange->setChecked(config.exchangeEnabled);
     ui->checkBoxAnisotropy->setChecked(config.anisotropyEnabled);
     ui->checkBoxZeenmam->setChecked(config.zeemanEnabled);
@@ -413,5 +458,7 @@ bool FaustSpinParametersDialog::readMagneticField()
     };
     return true;
 }
+
+
 
 

@@ -23,8 +23,6 @@ public:
     void accept() override;
     void applyTo(FaustSpinSim::SimulationConfig &config) const;
     bool validateInputs();
-private slots:
-    void on_buttonBox_accepted();
 
 private:
     void updateDimensionControls(int index);
@@ -40,7 +38,7 @@ private:
     void setupMagneticFieldEditors();
     bool readMagneticField();
 
-std::optional<SpinParametersDialog::Settings> spinSettings_;
+    std::optional<SpinParametersDialog::Settings> spinSettings_;
     FaustSpinSim::Vector3 magneticField_;
     std::array<QDoubleSpinBox *, 4> magneticFieldEditors_{};
 };

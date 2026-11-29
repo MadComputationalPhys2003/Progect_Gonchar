@@ -2,6 +2,8 @@
 //Ai generated! I hate writting funrions like these! Everything other in FaustSpin is not AI!
 #include "Subprograms/Urfaust.h"
 #include "FaustSpinSimulation.h"
+#include "Additional calculus/CurvesPart1.h"
+#include "Additional calculus/IonMagnetMoment.h"
 
 #include <algorithm>
 #include <array>
@@ -13,10 +15,12 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <optional>
 #include <ostream>
 #include <cmath>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 #include <stdexcept>
@@ -348,7 +352,7 @@ namespace WriteFileUrFaust {
         energyOutput.close();
         exchangeOutput.close();
     }
-   
+
 
 }
 namespace WriteFileUrFaust {
@@ -541,7 +545,7 @@ namespace WriteFileUrFaust {
 namespace WriteFileFaustSpinSimulation {
     namespace detail {
 
-        enum class Format { txt, tex };
+        enum class Format { txt, tex, commented_txt };
 
         inline const char* dimension_name(FaustSpin::Dimension dimension)
         {
@@ -605,6 +609,7 @@ namespace WriteFileFaustSpinSimulation {
         {
             const bool tex = format == Format::tex;
             const char* end = tex ? "\\par\n" : "\n";
+            const char* prefix = format == Format::commented_txt ? "# " : "";
             const auto* scalar = std::get_if<double>(&interaction);
 
             if (tex) {
@@ -614,11 +619,11 @@ namespace WriteFileFaustSpinSimulation {
                 output << "\n# " << title << '\n';
             }
 
-            output << (enabled ? "Enabled" : "Disabled")
+            output << prefix << (enabled ? "Enabled" : "Disabled")
                 << ", " << (scalar ? "constant" : "matrix") << " mode" << end;
 
             if (scalar) {
-                output << "Value: ";
+                output << prefix << "Value: ";
                 write_number(output, *scalar, format);
                 output << end;
                 return;
@@ -644,7 +649,7 @@ namespace WriteFileFaustSpinSimulation {
             for (std::size_t k = 0; k < matrices.size(); ++k) {
                 const auto index = indexLabel(k);
                 for (std::size_t row = 0; row < 3; ++row) {
-                    output << index << separator << row;
+                    output << prefix << index << separator << row;
                     for (std::size_t column = 0; column < 3; ++column) {
                         output << separator;
                         write_number(output, matrices[k][3 * row + column], format);
@@ -664,8 +669,9 @@ namespace WriteFileFaustSpinSimulation {
             const auto& config = result.config;
             const bool tex = format == Format::tex;
             const char* end = tex ? "\\par\n" : "\n";
+            const char* prefix = format == Format::commented_txt ? "# " : "";
 
-            output << "Dimension: " << dimension_name(config.dimension) << end;
+            output << prefix << "Dimension: " << dimension_name(config.dimension) << end;
             if (tex) {
                 output << "\\[\n"
                     << "L_x = " << config.lx << ",\\qquad "
@@ -673,25 +679,25 @@ namespace WriteFileFaustSpinSimulation {
                     << "L_z = " << config.lz << "\n\\]\n";
             }
             else {
-                output << "Lx Ly Lz: " << config.lx << ' ' << config.ly
+                output << prefix << "Lx Ly Lz: " << config.lx << ' ' << config.ly
                     << ' ' << config.lz << '\n';
             }
 
-            output << "Spin length mode: "
+            output << prefix << "Spin length mode: "
                 << WriteFileUrFaust::spin_length_mode_name(config.spinLengthMode) << end
-                << "Spin direction mode: "
+                << prefix << "Spin direction mode: "
                 << WriteFileUrFaust::spin_direction_mode_name(config.initialization) << end
-                << "Energy unit: meV" << end
-                << "Completed sweeps: " << result.completedSweeps << end
-                << "Converged: " << (result.converged ? "yes" : "no") << end;
+                << prefix << "Energy unit: meV" << end
+                << prefix << "Completed sweeps: " << result.completedSweeps << end
+                << prefix << "Converged: " << (result.converged ? "yes" : "no") << end;
 
             const auto number = [&](const char* label, double value) {
-                output << label;
+                output << prefix << label;
                 write_number(output, value, format);
                 output << end;
                 };
             const auto vector = [&](const char* label, const FaustSpinSim::Vector3& value) {
-                output << label << '(';
+                output << prefix << label << '(';
                 write_number(output, value[0], format);
                 output << ", ";
                 write_number(output, value[1], format);
@@ -726,8 +732,369 @@ namespace WriteFileFaustSpinSimulation {
                 config.gFactor, "Ion", ionIndex, format);
         }
 
+        enum class MomentReport { ions, total };
+
+        inline std::pair<std::size_t, std::size_t> moment_frame_range(
+            const FaustSpinSim::SimulationResult& result,
+            std::optional<std::size_t> frameIndex)
+        {
+            if (result.frames.empty()) {
+                throw std::invalid_argument("No FaustSpin results");
+            }
+            if (!frameIndex) {
+                return { 0, result.frames.size() };
+            }
+            if (*frameIndex >= result.frames.size()) {
+                throw std::out_of_range("Magnetic moment frame index is out of range");
+            }
+            return { *frameIndex, *frameIndex + 1 };
+        }
+
+        inline void write_commented_parameters(
+            std::ostream& output, const FaustSpinSim::SimulationResult& result)
+        {
+            write_parameters(output, result, Format::commented_txt);
+
+            const auto& config = result.config;
+            output << "\n# Maximum sweeps: " << config.maxSweeps << '\n'
+                << "# Initial directions override: "
+                << (config.initialSpinDirections ? "yes" : "no") << '\n';
+            if (config.directionSeed) {
+                output << "# Configured direction seed: " << *config.directionSeed << '\n';
+            }
+
+            output << "# Ion SpinLength InitialNx InitialNy InitialNz\n";
+            const auto& initialDirections = result.frames.front().spinDirections;
+            for (std::size_t i = 0; i < result.spinIndices.size(); ++i) {
+                const auto& direction = initialDirections[i];
+                output << "# " << result.spinIndices[i] << ' ' << result.spinLengths[i]
+                    << ' ' << direction[0] << ' ' << direction[1] << ' ' << direction[2] << '\n';
+            }
+        }
+
+        inline void write_magnetic_moments_txt(
+            const FaustSpinSim::SimulationResult& result, const std::filesystem::path& filename,
+            std::pair<std::size_t, std::size_t> frameRange, MomentReport report)
+        {
+            auto output = WriteFileUrFaust::open_txt_file(filename);
+            const bool perIon = report == MomentReport::ions;
+            output << (perIon ? "# FaustSpin single-ion magnetic moments\n"
+                : "# FaustSpin total magnetic moment\n");
+            write_commented_parameters(output, result);
+
+            output << "\n# Frame is the zero-based index in the saved history.\n"
+                << "# Frame Sweep" << (perIon ? " Ion" : "")
+                << " MuX_meV_per_T MuY_meV_per_T MuZ_meV_per_T\n";
+
+            const auto writeMoment = [&](const FaustSpinSim::Vector3& moment) {
+                output << moment[0] << ' ' << moment[1] << ' ' << moment[2] << '\n';
+                };
+            const auto [begin, end] = frameRange;
+            for (std::size_t frameIndex = begin; frameIndex < end; ++frameIndex) {
+                const auto sweep = result.frames[frameIndex].sweep;
+                if (perIon) {
+                    for (std::size_t i = 0; i < result.spinIndices.size(); ++i) {
+                        output << frameIndex << ' ' << sweep << ' ' << result.spinIndices[i] << ' ';
+                        writeMoment(IonMagneticMoment::ion_magnetic_moment(result, frameIndex, i));
+                    }
+                }
+                else {
+                    output << frameIndex << ' ' << sweep << ' ';
+                    writeMoment(IonMagneticMoment::total_magnetic_moment(result, frameIndex));
+                }
+            }
+            output.close();
+        }
+
+        using CurvePoints = std::vector<std::pair<double, double>>;
+
+        inline std::size_t validate_spin_direction_scan(
+            const FaustSpinSim::SimulationResult& result, std::size_t ionIndex,
+            std::size_t axis, double minimum, double maximum, std::uint64_t pointCount)
+        {
+            if (axis > 2) {
+                throw std::invalid_argument("Spin direction axis must be 0 (x), 1 (y), or 2 (z)");
+            }
+            if (ionIndex >= result.spinIndices.size()) {
+                throw std::out_of_range("Spin direction ion index is out of range");
+            }
+            if (!std::isfinite(maximum - minimum) || minimum > maximum) {
+                throw std::invalid_argument("Scan bounds must be finite and ordered");
+            }
+            if (pointCount < 2) {
+                throw std::invalid_argument("A spin direction scan requires at least two points");
+            }
+            if (pointCount >= CurvePoints{}.max_size()) {
+                throw std::length_error("Too many spin direction scan points");
+            }
+            validate_result(result);
+            return static_cast<std::size_t>(pointCount);
+        }
+
+        inline void validate_spin_direction_points(CurvePoints& points, std::size_t pointCount)
+        {
+            // CurvesPart1 currently allocates one extra, unfilled pair after the scan.
+            if (points.size() == pointCount + 1 && points.back() == CurvePoints::value_type{}) {
+                points.pop_back();
+            }
+            if (points.size() != pointCount) {
+                throw std::runtime_error("Unexpected number of spin direction curve points");
+            }
+            for (const auto& [x, direction] : points) {
+                if (!std::isfinite(x) || !std::isfinite(direction)) {
+                    throw std::runtime_error("Spin direction curve contains a non-finite point");
+                }
+            }
+        }
+
+        inline std::ofstream open_spin_direction_curve_txt(
+            const std::filesystem::path& filename, const FaustSpinSim::SimulationResult& result,
+            std::string_view variable, std::size_t ionIndex, std::size_t pointCount)
+        {
+            auto output = WriteFileUrFaust::open_txt_file(filename);
+            output << "# FaustSpin spin direction versus " << variable
+                << "\n# Reference simulation settings\n";
+            write_commented_parameters(output, result);
+            output << "\n# Field scan settings\n"
+                << "# Zeeman term: enabled\n"
+                << "# Ion: " << result.spinIndices[ionIndex] << '\n'
+                << "# Points: " << pointCount << '\n';
+            return output;
+        }
+
+        inline void write_spin_direction_curve_rows(
+            std::ostream& output, std::string_view xColumn, std::size_t axis,
+            const CurvePoints& points)
+        {
+            constexpr std::array directionColumns{ "nx", "ny", "nz" };
+            output << "\n# " << xColumn << ' ' << directionColumns[axis] << '\n';
+            for (const auto& [x, direction] : points) {
+                output << x << ' ' << direction << '\n';
+            }
+        }
+
     } // namespace detail
 
+    inline void write_ion_magnetic_moment_txt(
+        const FaustSpinSim::SimulationResult& result, const std::filesystem::path& filename,
+        std::optional<std::size_t> frameIndex = std::nullopt)
+    {
+        const auto frameRange = detail::moment_frame_range(result, frameIndex);
+        detail::validate_result(result);
+        detail::write_magnetic_moments_txt(result, filename, frameRange, detail::MomentReport::ions);
+    }
+
+    inline void write_total_magnetic_moment_txt(
+        const FaustSpinSim::SimulationResult& result, const std::filesystem::path& filename,
+        std::optional<std::size_t> frameIndex = std::nullopt)
+    {
+        const auto frameRange = detail::moment_frame_range(result, frameIndex);
+        detail::validate_result(result);
+        detail::write_magnetic_moments_txt(result, filename, frameRange, detail::MomentReport::total);
+    }
+
+    inline void write_spin_direction_vs_B_direction_txt(
+        const FaustSpinSim::SimulationResult& result, const std::filesystem::path& filename,
+        std::size_t ionIndex, std::size_t axis, std::size_t angleFlag,
+        double angleMax, double angleMin, double otherAngle, std::uint64_t pointCount)
+    {
+        const auto count = detail::validate_spin_direction_scan(
+            result, ionIndex, axis, angleMin, angleMax, pointCount);
+        if (angleFlag > 1 || !std::isfinite(otherAngle)) {
+            throw std::invalid_argument("Invalid field angle flag or fixed angle");
+        }
+        const double fieldMagnitude = Vector3D_Decart::norm(result.config.magneticField);
+        if (!std::isfinite(fieldMagnitude)) {
+            throw std::invalid_argument("Field magnitude must be finite");
+        }
+
+        auto points = Curves1::spin_direction_vs_B_direction(
+            result, ionIndex, axis, angleFlag, angleMax, angleMin, otherAngle, pointCount);
+        detail::validate_spin_direction_points(points, count);
+
+        auto output = detail::open_spin_direction_curve_txt(
+            filename, result, "field direction", ionIndex, count);
+        const bool scanTheta = angleFlag == 0;
+        output << "# Fixed field magnitude (T): " << fieldMagnitude << '\n'
+            << (scanTheta ? "# Fixed phi (rad): " : "# Fixed theta (rad): ") << otherAngle << '\n';
+        detail::write_spin_direction_curve_rows(output, scanTheta ? "theta_rad" : "phi_rad", axis, points);
+        output.close();
+    }
+
+    inline void write_spin_direction_vs_B_module_txt(
+        const FaustSpinSim::SimulationResult& result, const std::filesystem::path& filename,
+        std::size_t ionIndex, std::size_t axis, const FaustSpinSim::Vector3& fieldDirection,
+        double BMax, double BMin, std::uint64_t pointCount)
+    {
+        const auto count = detail::validate_spin_direction_scan(
+            result, ionIndex, axis, BMin, BMax, pointCount);
+        auto points = Curves1::spin_direction_vs_B_module(
+            result, ionIndex, axis, fieldDirection, BMax, BMin, pointCount);
+        detail::validate_spin_direction_points(points, count);
+
+        auto output = detail::open_spin_direction_curve_txt(
+            filename, result, "B along a fixed direction", ionIndex, count);
+        const double norm = Vector3D_Decart::norm(fieldDirection);
+        output << "# Fixed unit field direction: (" << fieldDirection[0] / norm << ", "
+            << fieldDirection[1] / norm << ", " << fieldDirection[2] / norm << ")\n"
+            << "# Field vector at each point: B_T times the fixed unit field direction\n";
+        detail::write_spin_direction_curve_rows(output, "B_T", axis, points);
+        output.close();
+    }
+    inline void write_total_magnetic_moment_direction_vs_B_direction_txt(
+        const FaustSpinSim::SimulationResult& result,
+        const std::filesystem::path& filename,
+        std::size_t axis, std::size_t angleFlag,
+        double angleMax, double angleMin, double fixedAngle,
+        std::uint64_t pointCount)
+    {
+        if (axis > 2 || angleFlag > 1) {
+            throw std::invalid_argument("Invalid axis or angle flag");
+        }
+        if (pointCount < 2 || pointCount >= detail::CurvePoints{}.max_size()) {
+            throw std::invalid_argument("Invalid point count");
+        }
+        if (angleMin > angleMax || !std::isfinite(angleMax - angleMin)
+            || !std::isfinite(fixedAngle)) {
+            throw std::invalid_argument("Invalid scan angles");
+        }
+
+        detail::validate_result(result);
+        const double fieldMagnitude = Vector3D_Decart::norm(result.config.magneticField);
+        if (!std::isfinite(fieldMagnitude)) {
+            throw std::invalid_argument("Field magnitude must be finite");
+        }
+
+        auto points = Curves1::total_magnetic_moment_direction_vs_B_direction(
+            result, axis, angleFlag, angleMax, angleMin, fixedAngle, pointCount);
+        detail::validate_spin_direction_points(points, static_cast<std::size_t>(pointCount));
+
+        auto output = WriteFileUrFaust::open_txt_file(filename);
+        output << "# Total magnetic moment component versus field direction\n"
+            << "# Reference simulation settings\n";
+        detail::write_commented_parameters(output, result);
+        output << "\n# Field scan: Zeeman term enabled\n"
+            << "# Fixed field magnitude (T): " << fieldMagnitude << '\n'
+            << (angleFlag == 0 ? "# Fixed phi (rad): " : "# Fixed theta (rad): ")
+            << fixedAngle << '\n';
+
+        constexpr std::array columns{ "MuX_meV_per_T", "MuY_meV_per_T", "MuZ_meV_per_T" };
+        output << "\n# " << (angleFlag == 0 ? "theta_rad" : "phi_rad")
+            << ' ' << columns[axis] << '\n';
+        for (const auto& [angle, moment] : points) {
+            output << angle << ' ' << moment << '\n';
+        }
+        output.close();
+    }
+    inline void write_total_magnetic_moment_direction_vs_B_module_txt(
+        const FaustSpinSim::SimulationResult& result,
+        const std::filesystem::path& filename,
+        std::size_t axis, double BMax, double BMin,
+        const FaustSpinSim::Vector3& fieldDirection, std::uint64_t pointCount)
+    {
+        if (axis > 2) {
+            throw std::invalid_argument("Invalid moment axis");
+        }
+        if (pointCount < 2 || pointCount >= detail::CurvePoints{}.max_size()) {
+            throw std::invalid_argument("Invalid point count");
+        }
+        if (BMin > BMax || !std::isfinite(BMax - BMin)) {
+            throw std::invalid_argument("Invalid field bounds");
+        }
+
+        const double norm = Vector3D_Decart::norm(fieldDirection);
+        if (!std::isfinite(norm) || norm == 0.0) {
+            throw std::invalid_argument("Field direction must be finite and nonzero");
+        }
+
+        detail::validate_result(result);
+        auto points = Curves1::total_magnetic_moment_direction_vs_B_module(
+            result, axis, BMax, BMin, fieldDirection, pointCount);
+        detail::validate_spin_direction_points(points, static_cast<std::size_t>(pointCount));
+
+        auto output = WriteFileUrFaust::open_txt_file(filename);
+        output << "# Total magnetic moment component versus B\n"
+            << "# Reference simulation settings\n";
+        detail::write_commented_parameters(output, result);
+        output << "\n# Field scan: Zeeman term enabled\n"
+            << "# Fixed unit field direction: (" << fieldDirection[0] / norm << ", "
+            << fieldDirection[1] / norm << ", " << fieldDirection[2] / norm << ")\n"
+            << "# Field vector: B_T times the fixed unit field direction\n";
+
+        constexpr std::array columns{ "MuX_meV_per_T", "MuY_meV_per_T", "MuZ_meV_per_T" };
+        output << "\n# B_T " << columns[axis] << '\n';
+        for (const auto& [field, moment] : points) {
+            output << field << ' ' << moment << '\n';
+        }
+        output.close();
+    }
+    inline void write_total_magnetic_moment_module_vs_B_module_txt(
+        const FaustSpinSim::SimulationResult& result,
+        const std::filesystem::path& filename,
+        double BMax, double BMin,
+        const FaustSpinSim::Vector3& fieldDirection, std::uint64_t pointCount)
+    {
+        if (pointCount < 2 || pointCount >= detail::CurvePoints{}.max_size()) {
+            throw std::invalid_argument("Invalid point count");
+        }
+        if (BMin > BMax || !std::isfinite(BMax - BMin)) {
+            throw std::invalid_argument("Invalid field bounds");
+        }
+
+        const double norm = Vector3D_Decart::norm(fieldDirection);
+        if (!std::isfinite(norm) || norm == 0.0) {
+            throw std::invalid_argument("Field direction must be finite and nonzero");
+        }
+
+        detail::validate_result(result);
+        auto points = Curves1::total_magnetic_moment_module_vs_B_module(
+            result, BMax, BMin, pointCount, fieldDirection);
+        detail::validate_spin_direction_points(points, static_cast<std::size_t>(pointCount));
+
+        auto output = WriteFileUrFaust::open_txt_file(filename);
+        output << "# Total magnetic moment magnitude versus B\n"
+            << "# Reference simulation settings\n";
+        detail::write_commented_parameters(output, result);
+        output << "\n# Field scan: Zeeman term enabled\n"
+            << "# Fixed unit field direction: (" << fieldDirection[0] / norm << ", "
+            << fieldDirection[1] / norm << ", " << fieldDirection[2] / norm << ")\n"
+            << "# Field vector: B_T times the fixed unit field direction\n"
+            << "\n# B_T MuAbs_meV_per_T\n";
+
+        for (const auto& [field, moment] : points) {
+            output << field << ' ' << moment << '\n';
+        }
+        output.close();
+    }
+    inline void write_hysteresis_txt(
+        const FaustSpinSim::SimulationResult& result,
+        const std::filesystem::path& filename,
+        double BMax, double BMin,
+        const FaustSpinSim::Vector3& fieldDirection, std::uint64_t pointCount)
+    {
+        detail::validate_result(result);
+        const auto points = Curves1::hysteresis(
+            result, BMax, BMin, fieldDirection, pointCount);
+
+        const double norm = std::hypot(
+            fieldDirection[0], fieldDirection[1], fieldDirection[2]);
+
+        auto output = WriteFileUrFaust::open_txt_file(filename);
+        output << "# Magnetic hysteresis\n"
+            << "# Reference simulation settings\n";
+        detail::write_commented_parameters(output, result);
+        output << "\n# Starting configuration: last frame of the reference simulation\n"
+            << "# Fixed unit field direction: (" << fieldDirection[0] / norm << ", "
+            << fieldDirection[1] / norm << ", " << fieldDirection[2] / norm << ")\n"
+            << "# Scan order: BMax -> BMin -> BMax\n"
+            << "# Points per branch: " << pointCount << '\n'
+            << "\n# B_T MuParallel_meV_per_T\n";
+
+        for (const auto& [field, moment] : points) {
+            output << field << ' ' << moment << '\n';
+        }
+        output.close();
+    }
     template <typename ResultType>
     inline void write_all_txt(
         const ResultType& result, const std::filesystem::path& directory)
@@ -754,6 +1121,18 @@ namespace WriteFileFaustSpinSimulation {
         spins.close();
         energy.close();
         parameters.close();
+    }
+
+    inline void write_all_txt(
+        const FaustSpinSim::SimulationResult& result, const std::filesystem::path& directory,
+        std::optional<std::size_t> momentFrameIndex = std::nullopt)
+    {
+        const auto frameRange = detail::moment_frame_range(result, momentFrameIndex);
+        write_all_txt<FaustSpinSim::SimulationResult>(result, directory);
+        detail::write_magnetic_moments_txt(result, directory / "ion_magnetic_moments.txt",
+            frameRange, detail::MomentReport::ions);
+        detail::write_magnetic_moments_txt(result, directory / "total_magnetic_moment.txt",
+            frameRange, detail::MomentReport::total);
     }
 
     template <typename ResultType>
