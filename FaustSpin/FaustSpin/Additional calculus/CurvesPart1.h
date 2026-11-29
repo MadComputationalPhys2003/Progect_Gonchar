@@ -27,7 +27,7 @@ namespace Curves1 {
 		double& theta = angle_flag == 0 ? angle : other_angle;
 		double& phi = angle_flag == 0 ? other_angle : angle;
 		std::vector<std::pair<double,double>> svb_dir;
-		svb_dir.resize(N_points + 1);
+		svb_dir.resize(N_points);
 		config.zeemanEnabled = true;
 		for (std::size_t i = 0; i < N_points; i++) {
 			angle = angle_min + (1.0*i) * step;
@@ -56,7 +56,7 @@ namespace Curves1 {
 		double step = std::abs(B_min - B_max) * 1.0 / (N_points - 1.0);
 		double B = B_min;
 		std::vector<std::pair<double, double>> svb_abs;
-		svb_abs.resize(N_points + 1);
+		svb_abs.resize(N_points);
 		auto config = res.config;
 		config.zeemanEnabled = true;
 		const double norm = Vector3D_Decart::norm(field_direction);
@@ -95,7 +95,7 @@ namespace Curves1 {
 		}
 		auto config = res.config;
 		double B = Vector3D_Decart::norm(config.magneticField);
-		double step = angle_max - angle_min * 1.0 / (N_points - 1.0);
+		double step = (angle_max - angle_min) * 1.0 / (N_points - 1.0);
 		double angle = angle_min;
 		double& theta = angle_flag == 0 ? angle : other_angle;
 		double& phi = angle_flag == 0 ? other_angle : angle;
@@ -161,7 +161,7 @@ namespace Curves1 {
 		double step = (B_max - B_min) * 1.0 / (N_points - 1.0);
 		double B = B_min;
 		std::vector<std::pair<double, double>> tmmdvb_abs_abs;
-		tmmdvb_abs_abs.resize(N_points + 1);
+		tmmdvb_abs_abs.resize(N_points);
 		auto config = res.config;
 		config.zeemanEnabled = true;
 		const double norm_magnet = Vector3D_Decart::norm(field_direction);

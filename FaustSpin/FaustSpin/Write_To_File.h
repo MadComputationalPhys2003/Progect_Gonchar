@@ -2,6 +2,7 @@
 //Ai generated! I hate writting funrions like these! Everything other in FaustSpin is not AI!
 #include "Subprograms/Urfaust.h"
 #include "FaustSpinSimulation.h"
+#include "Additional calculus/Angles.h"
 #include "Additional calculus/CurvesPart1.h"
 #include "Additional calculus/IonMagnetMoment.h"
 
@@ -15,6 +16,7 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <numbers>
 #include <optional>
 #include <ostream>
 #include <cmath>
@@ -87,7 +89,8 @@ namespace WriteFileUrFaust {
     }
 
     inline std::ofstream open_txt_file(
-        const std::filesystem::path& filename)
+        const std::filesystem::path& filename,
+        std::ios::openmode mode = std::ios::trunc)
     {
         if (!filename.parent_path().empty()) {
             std::filesystem::create_directories(
@@ -97,7 +100,7 @@ namespace WriteFileUrFaust {
 
         std::ofstream output;
         output.exceptions(std::ios::failbit | std::ios::badbit);
-        output.open(filename, std::ios::out | std::ios::trunc);
+        output.open(filename, std::ios::out | mode);
         output.imbue(std::locale::classic());
 
         output << std::setprecision(
@@ -543,6 +546,8 @@ namespace WriteFileUrFaust {
 
 }
 namespace WriteFileFaustSpinSimulation {
+    enum class ResultFrames { None = 0, Last, All };
+
     namespace detail {
 
         enum class Format { txt, tex, commented_txt };
@@ -772,16 +777,11 @@ namespace WriteFileFaustSpinSimulation {
             }
         }
 
-        inline void write_magnetic_moments_txt(
-            const FaustSpinSim::SimulationResult& result, const std::filesystem::path& filename,
+        inline void write_magnetic_moment_table(
+            std::ostream& output, const FaustSpinSim::SimulationResult& result,
             std::pair<std::size_t, std::size_t> frameRange, MomentReport report)
         {
-            auto output = WriteFileUrFaust::open_txt_file(filename);
             const bool perIon = report == MomentReport::ions;
-            output << (perIon ? "# FaustSpin single-ion magnetic moments\n"
-                : "# FaustSpin total magnetic moment\n");
-            write_commented_parameters(output, result);
-
             output << "\n# Frame is the zero-based index in the saved history.\n"
                 << "# Frame Sweep" << (perIon ? " Ion" : "")
                 << " MuX_meV_per_T MuY_meV_per_T MuZ_meV_per_T\n";
@@ -803,6 +803,17 @@ namespace WriteFileFaustSpinSimulation {
                     writeMoment(IonMagneticMoment::total_magnetic_moment(result, frameIndex));
                 }
             }
+        }
+
+        inline void write_magnetic_moments_txt(
+            const FaustSpinSim::SimulationResult& result, const std::filesystem::path& filename,
+            std::pair<std::size_t, std::size_t> frameRange, MomentReport report)
+        {
+            auto output = WriteFileUrFaust::open_txt_file(filename);
+            output << (report == MomentReport::ions ? "# FaustSpin single-ion magnetic moments\n"
+                : "# FaustSpin total magnetic moment\n");
+            write_commented_parameters(output, result);
+            write_magnetic_moment_table(output, result, frameRange, report);
             output.close();
         }
 
@@ -1133,6 +1144,53 @@ namespace WriteFileFaustSpinSimulation {
             frameRange, detail::MomentReport::ions);
         detail::write_magnetic_moments_txt(result, directory / "total_magnetic_moment.txt",
             frameRange, detail::MomentReport::total);
+    }
+
+    inline void write_all_txt(
+        const FaustSpinSim::SimulationResult& result,
+        const std::filesystem::path& directory,
+        ResultFrames ionMomentFrames, ResultFrames totalMomentFrames, ResultFrames angleFrames)
+    {
+        write_all_txt<FaustSpinSim::SimulationResult>(result, directory);
+        if (ionMomentFrames == ResultFrames::None &&
+            totalMomentFrames == ResultFrames::None &&
+            angleFrames == ResultFrames::None) {
+            return;
+        }
+
+        auto output = WriteFileUrFaust::open_txt_file(directory / "parameters.txt", std::ios::app);
+        output << "\n# Additional Calculus\n";
+        const auto frameRange = [&](ResultFrames mode) {
+            const std::size_t end = result.frames.size();
+            return std::pair{ mode == ResultFrames::Last ? end - 1 : std::size_t{0}, end };
+            };
+
+        if (ionMomentFrames != ResultFrames::None) {
+            output << "\n# Single Ion Magnetic Moments\n";
+            detail::write_magnetic_moment_table(output, result, frameRange(ionMomentFrames),
+                detail::MomentReport::ions);
+        }
+        if (totalMomentFrames != ResultFrames::None) {
+            output << "\n# Total Magnetic Moment\n";
+            detail::write_magnetic_moment_table(output, result, frameRange(totalMomentFrames),
+                detail::MomentReport::total);
+        }
+        if (angleFrames != ResultFrames::None) {
+            output << "\n# Angles Between Ions\n"
+                << "# Frame Sweep IonI IonJ Angle_deg\n";
+            constexpr double toDegrees = 180.0 / std::numbers::pi;
+            const auto [begin, end] = frameRange(angleFrames);
+            for (std::size_t frame = begin; frame < end; ++frame) {
+                const auto angles = Angless::angles_between_ions_single_frame(result, frame);
+                for (std::size_t k = 0; k < angles.size(); ++k) {
+                    const auto& [i, j] = result.exchangePairs[k];
+                    output << frame << ' ' << result.frames[frame].sweep << ' '
+                        << result.spinIndices[i] << ' ' << result.spinIndices[j] << ' '
+                        << angles[k] * toDegrees << '\n';
+                }
+            }
+        }
+        output.close();
     }
 
     template <typename ResultType>
