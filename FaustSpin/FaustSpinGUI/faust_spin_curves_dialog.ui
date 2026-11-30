@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>FaustSpinCurvesDialog</class>
+ <widget class="QDialog" name="FaustSpinCurvesDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>804</width>
+    <height>544</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Curves</string>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <item>
+    <widget class="QTabWidget" name="tabWidget">
+     <property name="currentIndex">
+      <number>0</number>
+     </property>
+     <widget class="QWidget" name="spinVsBDirectionTab">
+      <attribute name="title">
+       <string>Spin vs B Direction</string>
+      </attribute>
+     </widget>
+     <widget class="QWidget" name="spinVsBModuleTab">
+      <attribute name="title">
+       <string>Spin vs |B|</string>
+      </attribute>
+     </widget>
+     <widget class="QWidget" name="momentVsBDirectionTab">
+      <attribute name="title">
+       <string>Moment Component vs B Direction</string>
+      </attribute>
+     </widget>
+     <widget class="QWidget" name="momentVsBModuleTab">
+      <attribute name="title">
+       <string>Moment Component vs |B|</string>
+      </attribute>
+     </widget>
+     <widget class="QWidget" name="momentModuleVsBModuleTab">
+      <attribute name="title">
+       <string>|Moment| vs |B|</string>
+      </attribute>
+     </widget>
+     <widget class="QWidget" name="hysteresisTab">
+      <attribute name="title">
+       <string>Hysteresis</string>
+      </attribute>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

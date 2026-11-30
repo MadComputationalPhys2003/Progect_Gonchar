@@ -7,7 +7,7 @@
 #include "energy_plot_dialog.h"
 #include "Additional calculus/Angles.h"
 #include "Additional calculus/IonMagnetMoment.h"
-
+#include "faust_spin_curves_dialog.h"
 #include <QAbstractTableModel>
 #include <QAction>
 #include <QApplication>
@@ -352,7 +352,14 @@ MainWindow::MainWindow(QWidget *parent)
                 visualization.exec();
             });
         }
+        if (auto *curvesButton = dialog.findChild<QPushButton *>("pushButtonCurves")) {
+            curvesButton->setAutoDefault(false);
 
+            connect(curvesButton, &QPushButton::clicked, &dialog, [&dialog] {
+                FaustSpinCurvesDialog curvesDialog(&dialog);
+                curvesDialog.exec();
+            });
+        }
         if (dialog.exec() == QDialog::Accepted) {
             dialog.applyTo(faustSpinConfig);
         }
