@@ -19,6 +19,11 @@
      <property name="currentIndex">
       <number>0</number>
      </property>
+     <widget class="QWidget" name="setcurvespage">
+      <attribute name="title">
+       <string>SetCurvesPage</string>
+      </attribute>
+     </widget>
      <widget class="QWidget" name="spinVsBDirectionTab">
       <attribute name="title">
        <string>Spin vs B Direction</string>

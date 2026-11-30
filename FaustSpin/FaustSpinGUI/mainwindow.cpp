@@ -352,7 +352,7 @@ MainWindow::MainWindow(QWidget *parent)
                 visualization.exec();
             });
         }
-        if (auto *curvesButton = dialog.findChild<QPushButton *>("pushButtonCurves")) {
+        if (auto *curvesButton = dialog.findChild<QPushButton *>("pushButtonPlots")) {
             curvesButton->setAutoDefault(false);
 
             connect(curvesButton, &QPushButton::clicked, &dialog, [&dialog] {
