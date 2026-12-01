@@ -4,6 +4,7 @@
 #include <QDialog>
 #include "UrFaustSimulation_1.h"
 #include <QGraphicsScene>
+class QGraphicsView;
 namespace Ui {
 class EnergyPlotDialog;
 }
@@ -16,6 +17,9 @@ public:
     explicit EnergyPlotDialog(QWidget *parent = nullptr);
     ~EnergyPlotDialog();
     void setResult(const UrFaustSim::SimulationResult &result);
+    static void drawPlot(QGraphicsView &view,
+                         const UrFaustSim::SimulationResult &result,
+                         const QString &energyAxisLabel);
 protected:
     void resizeEvent(QResizeEvent *event) override;
 private:

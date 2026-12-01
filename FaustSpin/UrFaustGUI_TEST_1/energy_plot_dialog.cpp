@@ -54,9 +54,16 @@ EnergyPlotDialog::~EnergyPlotDialog()
 {
     delete ui;
 }
-void EnergyPlotDialog::setResult(
-    const UrFaustSim::SimulationResult &result)
+void EnergyPlotDialog::setResult(const UrFaustSim::SimulationResult &result)
 {
+    drawPlot(*ui->energyGraphicsView, result, QStringLiteral("Energy"));
+}
+
+void EnergyPlotDialog::drawPlot(QGraphicsView &view,
+                                const UrFaustSim::SimulationResult &result,
+                                const QString &energyAxisLabel)
+{
+    auto *scene = view.scene();
     scene->clear();
 
     if (result.frames.empty()) {
@@ -154,7 +161,7 @@ void EnergyPlotDialog::setResult(
         plot.right(), plot.bottom(), axisPen
         );
 
-    scene->addSimpleText(QStringLiteral("Energy"))
+    scene->addSimpleText(energyAxisLabel)
         ->setPos(20.0, 8.0);
 
     scene->addSimpleText(QStringLiteral("Iteration"))
@@ -196,7 +203,7 @@ void EnergyPlotDialog::setResult(
             )
         );
 
-    ui->energyGraphicsView->fitInView(
+    view.fitInView(
         scene->sceneRect(), Qt::KeepAspectRatio
         );
 }

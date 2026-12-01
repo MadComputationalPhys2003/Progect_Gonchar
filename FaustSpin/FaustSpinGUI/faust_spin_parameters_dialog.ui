@@ -352,19 +352,6 @@
         <bool>true</bool>
        </property>
       </widget>
-      <widget class="QPushButton" name="pushButtonEnergyplot">
-       <property name="geometry">
-        <rect>
-         <x>630</x>
-         <y>880</y>
-         <width>93</width>
-         <height>29</height>
-        </rect>
-       </property>
-       <property name="text">
-        <string>Energy plot</string>
-       </property>
-      </widget>
       <widget class="QPushButton" name="pushButtonAnisotropy">
        <property name="geometry">
         <rect>
@@ -420,8 +407,8 @@
       <widget class="QPushButton" name="pushButtonCurves">
        <property name="geometry">
         <rect>
-         <x>630</x>
-         <y>850</y>
+         <x>650</x>
+         <y>890</y>
          <width>93</width>
          <height>29</height>
         </rect>

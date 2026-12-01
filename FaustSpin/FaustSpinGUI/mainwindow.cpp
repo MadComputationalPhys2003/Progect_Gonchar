@@ -4,13 +4,12 @@
 #include "faust_spin_parameters_dialog.h"
 #include "faust_spin_visualization.h"
 #include "Write_To_File.h"
-#include "energy_plot_dialog.h"
 #include "Additional calculus/Angles.h"
 #include "Additional calculus/IonMagnetMoment.h"
 #include "faust_spin_curves_dialog.h"
+
 #include <QAbstractTableModel>
 #include <QAction>
-#include <QApplication>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -22,6 +21,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMetaType>
 #include <QPointer>
 #include <QPushButton>
 #include <QSpinBox>
@@ -30,6 +30,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QToolButton>
+#include <QVariant>
 #include <QVBoxLayout>
 
 #include <exception>
@@ -41,7 +42,21 @@
 
 namespace {
 
-enum class ResultFrames { None, Last, All };
+using WriteFileFaustSpinSimulation::ResultFrames;
+
+struct AdditionalCalculusFrames
+{
+    ResultFrames ionMoments = ResultFrames::None;
+    ResultFrames totalMoment = ResultFrames::None;
+    ResultFrames angles = ResultFrames::None;
+};
+
+} // namespace
+
+Q_DECLARE_METATYPE(AdditionalCalculusFrames)
+
+namespace {
+
 enum class MomentType { SingleIon, Total };
 
 ResultFrames selectedResultFrames(const FaustSpinParametersDialog &dialog,
@@ -277,7 +292,8 @@ void showAdditionalResults(QWidget *parent, const FaustSpinSim::SimulationResult
     }
 
     if (angleFrames != ResultFrames::None) {
-        addPage(createResultPage<IonAngleTableModel>(result, angleFrames, &dialog, false),
+        addPage(createResultPage<IonAngleTableModel>(
+                    result, angleFrames, &dialog, false),
                 QObject::tr("Angles Between Ions"));
     }
 
@@ -312,29 +328,12 @@ MainWindow::MainWindow(QWidget *parent)
         }
 
         auto *calculate = dialog.findChild<QPushButton *>("CalculatepushButton");
-        auto *energyPlot = dialog.findChild<QPushButton *>("pushButtonEnergyplot");
         calculate->setAutoDefault(false);
-        energyPlot->setAutoDefault(false);
-        energyPlot->setEnabled(faustSpinResult_.has_value());
 
         connect(calculate, &QPushButton::clicked, &dialog, [this, &dialog] {
             if (dialog.validateInputs()) {
                 startFaustSpin(dialog);
             }
-        });
-
-        connect(energyPlot, &QPushButton::clicked, &dialog, [this, &dialog] {
-            UrFaustSim::SimulationResult plotData;
-            plotData.frames.reserve(faustSpinResult_->frames.size());
-            for (const auto &frame : faustSpinResult_->frames) {
-                plotData.frames.push_back({frame.sweep, frame.energy, {}});
-            }
-
-            EnergyPlotDialog plot(&dialog);
-            plot.setWindowFlag(Qt::WindowMaximizeButtonHint, true);
-            plot.setWindowTitle(tr("FaustSpin Energy Plot (meV)"));
-            plot.setResult(plotData);
-            plot.exec();
         });
 
         if (auto *spinVisualization =
@@ -352,14 +351,19 @@ MainWindow::MainWindow(QWidget *parent)
                 visualization.exec();
             });
         }
+
         if (auto *curvesButton = dialog.findChild<QPushButton *>("pushButtonCurves")) {
             curvesButton->setAutoDefault(false);
 
-            connect(curvesButton, &QPushButton::clicked, &dialog, [&dialog] {
+            connect(curvesButton, &QPushButton::clicked, &dialog, [this, &dialog] {
                 FaustSpinCurvesDialog curvesDialog(&dialog);
+                if (faustSpinResult_) {
+                    curvesDialog.setEnergyResult(*faustSpinResult_);
+                }
                 curvesDialog.exec();
             });
         }
+
         if (dialog.exec() == QDialog::Accepted) {
             dialog.applyTo(faustSpinConfig);
         }
@@ -419,20 +423,24 @@ void MainWindow::startFaustSpin(FaustSpinParametersDialog &dialog)
     saveFaustSpinTxtAction_->setEnabled(false);
 
     QPointer<QPushButton> calculate(dialog.findChild<QPushButton *>("CalculatepushButton"));
-    QPointer<QPushButton> energyPlot(dialog.findChild<QPushButton *>("pushButtonEnergyplot"));
     calculate->setText(tr("Calculating..."));
     calculate->setEnabled(false);
-    energyPlot->setEnabled(false);
 
     QPointer<QPushButton> spinVisualization(
         dialog.findChild<QPushButton *>("pushButtonSpinVisualization"));
     if (spinVisualization) {
         spinVisualization->setEnabled(false);
     }
+
+    QPointer<QPushButton> curvesButton(dialog.findChild<QPushButton *>("pushButtonCurves"));
+    if (curvesButton) {
+        curvesButton->setEnabled(false);
+    }
+
     ui->FaustPushButtom->setEnabled(false);
 
     connect(worker, &QThread::finished, this,
-            [this, worker, outcome, calculate, energyPlot, spinVisualization,
+            [this, worker, outcome, calculate, spinVisualization, curvesButton,
              ionMomentFrames, totalMomentFrames, angleFrames,
              parent = QPointer<QWidget>(&dialog)] {
                 faustSpinWorker_ = nullptr;
@@ -442,17 +450,22 @@ void MainWindow::startFaustSpin(FaustSpinParametersDialog &dialog)
                 const bool succeeded = outcome->result.has_value();
                 if (succeeded) {
                     faustSpinResult_ = std::move(outcome->result);
-                    saveFaustSpinTxtAction_->setEnabled(faustSpinResult_.has_value());
+                    saveFaustSpinTxtAction_->setData(QVariant::fromValue(AdditionalCalculusFrames{
+                        ionMomentFrames, totalMomentFrames, angleFrames
+                    }));
                 }
+
+                saveFaustSpinTxtAction_->setEnabled(faustSpinResult_.has_value());
+
                 if (calculate) {
                     calculate->setText(tr("Calculate"));
                     calculate->setEnabled(true);
                 }
-                if (energyPlot) {
-                    energyPlot->setEnabled(faustSpinResult_.has_value());
-                }
                 if (spinVisualization) {
                     spinVisualization->setEnabled(faustSpinResult_.has_value());
+                }
+                if (curvesButton) {
+                    curvesButton->setEnabled(true);
                 }
 
                 QWidget *messageParent = parent ? parent.data() : this;
@@ -462,10 +475,8 @@ void MainWindow::startFaustSpin(FaustSpinParametersDialog &dialog)
                 }
 
                 const auto &result = *faustSpinResult_;
-                saveFaustSpinTxtAction_->setEnabled(faustSpinResult_.has_value());
-
-                const auto summary = tr("Spins: %1\nInitial energy: %2 meV\nFinal energy: %3 meV"
-                                        "\nSweeps: %4\nConverged: %5")
+                const auto summary = tr("Spins: %1\nInitial energy: %2 meV\n"
+                                        "Final energy: %3 meV\nSweeps: %4\nConverged: %5")
                                          .arg(static_cast<qulonglong>(result.spinLengths.size()))
                                          .arg(result.frames.front().energy, 0, 'g', 12)
                                          .arg(result.frames.back().energy, 0, 'g', 12)
@@ -505,15 +516,15 @@ void MainWindow::saveFaustSpinTxt()
     }
 
     try {
+        const auto frames = saveFaustSpinTxtAction_->data().value<AdditionalCalculusFrames>();
         WriteFileFaustSpinSimulation::write_all_txt(
-            *faustSpinResult_, QFileInfo(directory.path()).filesystemFilePath());
+            *faustSpinResult_, QFileInfo(directory.path()).filesystemFilePath(),
+            frames.ionMoments, frames.totalMoment, frames.angles);
     } catch (const std::exception &error) {
         QMessageBox::critical(this, tr("TXT export error"), QString::fromUtf8(error.what()));
         return;
     }
 
-    auto *activeDialog = QApplication::activeModalWidget();
-    QWidget *parent = activeDialog ? activeDialog : this;
     directory.setAutoRemove(false);
 
     QMessageBox::information(this, tr("Saved"),
