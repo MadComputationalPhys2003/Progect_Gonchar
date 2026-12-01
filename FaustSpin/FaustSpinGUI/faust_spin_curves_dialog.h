@@ -2,9 +2,11 @@
 #define FAUST_SPIN_CURVES_DIALOG_H
 
 #include <QDialog>
+
 namespace FaustSpinSim {
 struct SimulationResult;
 }
+
 namespace Ui {
 class FaustSpinCurvesDialog;
 }
@@ -24,5 +26,6 @@ protected:
 private:
     void fitEnergyPlot();
     Ui::FaustSpinCurvesDialog *ui;
+};
 
 #endif // FAUST_SPIN_CURVES_DIALOG_H

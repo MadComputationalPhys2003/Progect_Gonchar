@@ -1,18 +1,5 @@
 #include "faust_spin_curves_dialog.h"
 #include "ui_faust_spin_curves_dialog.h"
-
-FaustSpinCurvesDialog::FaustSpinCurvesDialog(QWidget *parent)
-    : QDialog(parent)
-    , ui(new Ui::FaustSpinCurvesDialog)
-{
-    ui->setupUi(this);
-}
-
-FaustSpinCurvesDialog::~FaustSpinCurvesDialog()
-{
-    delete ui;
-}#include "faust_spin_curves_dialog.h"
-#include "ui_faust_spin_curves_dialog.h"
 #include "FaustSpinSimulation.h"
 #include "energy_plot_dialog.h"
 
@@ -23,7 +10,7 @@ FaustSpinCurvesDialog::~FaustSpinCurvesDialog()
 #include <QPainter>
 #include <QTimer>
 
-    FaustSpinCurvesDialog::FaustSpinCurvesDialog(QWidget *parent)
+FaustSpinCurvesDialog::FaustSpinCurvesDialog(QWidget *parent)
     : QDialog(parent)
     , ui(new Ui::FaustSpinCurvesDialog)
 {
@@ -43,7 +30,8 @@ FaustSpinCurvesDialog::~FaustSpinCurvesDialog()
     delete ui;
 }
 
-void FaustSpinCurvesDialog::setEnergyResult(const FaustSpinSim::SimulationResult &result)
+void FaustSpinCurvesDialog::setEnergyResult(
+    const FaustSpinSim::SimulationResult &result)
 {
     UrFaustSim::SimulationResult plotData;
     plotData.frames.reserve(result.frames.size());
@@ -51,7 +39,8 @@ void FaustSpinCurvesDialog::setEnergyResult(const FaustSpinSim::SimulationResult
         plotData.frames.push_back({frame.sweep, frame.energy, {}});
     }
 
-    EnergyPlotDialog::drawPlot(*ui->energyGraphicsView, plotData, tr("Energy (meV)"));
+    EnergyPlotDialog::drawPlot(
+        *ui->energyGraphicsView, plotData, tr("Energy (meV)"));
 }
 
 bool FaustSpinCurvesDialog::eventFilter(QObject *watched, QEvent *event)

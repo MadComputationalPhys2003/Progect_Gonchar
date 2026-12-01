@@ -28,6 +28,16 @@
       <attribute name="title">
        <string>Energy plot</string>
       </attribute>
+      <widget class="QGraphicsView" name="energyGraphicsView">
+       <property name="geometry">
+        <rect>
+         <x>0</x>
+         <y>10</y>
+         <width>771</width>
+         <height>451</height>
+        </rect>
+       </property>
+      </widget>
      </widget>
      <widget class="QWidget" name="spinVsBDirectionTab">
       <attribute name="title">
