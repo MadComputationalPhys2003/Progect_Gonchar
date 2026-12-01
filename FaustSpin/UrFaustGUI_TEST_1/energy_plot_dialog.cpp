@@ -300,11 +300,27 @@ void EnergyPlotDialog::savePlot()
         return;
     }
 
-    const QRectF source = scene->sceneRect();
+    const QString error = writePlot(*scene, fileName, QStringLiteral("Energy Plot"));
+    if (!error.isEmpty()) {
+        showError(error);
+    }
+}
+
+QString EnergyPlotDialog::writePlot(QGraphicsScene &plotScene, const QString &fileName,
+                                    const QString &title)
+{
+    const QString extension = QFileInfo(fileName).suffix().toLower();
+    const bool svg = extension == QStringLiteral("svg");
+    const bool png = extension == QStringLiteral("png");
+    const bool jpeg = extension == QStringLiteral("jpg") || extension == QStringLiteral("jpeg");
+    if (!svg && !png && !jpeg) {
+        return tr("Unsupported plot image format.");
+    }
+
+    const QRectF source = plotScene.sceneRect();
 
     if (!source.isValid()) {
-        showError(QStringLiteral("The plot has an invalid size."));
-        return;
+        return tr("The plot has an invalid size.");
     }
 
     const QSize baseSize(
@@ -319,8 +335,7 @@ void EnergyPlotDialog::savePlot()
         );
 
     // Для PNG и JPEG увеличиваем разрешение в три раза.
-    const QSize outputSize =
-        formatIndex == 0 ? baseSize : baseSize * 3;
+    const QSize outputSize = svg ? baseSize : baseSize * 3;
 
     const QRectF target(
         QPointF(0.0, 0.0),
@@ -329,7 +344,7 @@ void EnergyPlotDialog::savePlot()
 
     // Одинаковая отрисовка для всех трёх форматов.
     const auto drawPlot =
-        [this, &source, &target](QPaintDevice *device) {
+        [&plotScene, &source, &target](QPaintDevice *device) {
             QPainter painter;
 
             if (!painter.begin(device)) {
@@ -343,7 +358,7 @@ void EnergyPlotDialog::savePlot()
 
             painter.fillRect(target, Qt::white);
 
-            scene->render(
+            plotScene.render(
                 &painter,
                 target,
                 source,
@@ -356,11 +371,10 @@ void EnergyPlotDialog::savePlot()
     QSaveFile output(fileName);
 
     if (!output.open(QIODevice::WriteOnly)) {
-        showError(output.errorString());
-        return;
+        return output.errorString();
     }
 
-    if (formatIndex == 0) {
+    if (svg) {
         QSvgGenerator generator(
             QSvgGenerator::SvgVersion::Svg11
             );
@@ -369,52 +383,35 @@ void EnergyPlotDialog::savePlot()
         generator.setSize(outputSize);
         generator.setViewBox(target);
         generator.setResolution(96);
-        generator.setTitle(QStringLiteral("Energy Plot"));
+        generator.setTitle(title);
 
         if (!drawPlot(&generator)) {
-            showError(
-                QStringLiteral("Cannot render the SVG plot.")
-                );
-            return;
+            return tr("Cannot render the SVG plot.");
         }
     }
     else {
         QImage image(outputSize, QImage::Format_RGB32);
 
         if (image.isNull()) {
-            showError(
-                QStringLiteral("Cannot create the plot image.")
-                );
-            return;
+            return tr("Cannot create the plot image.");
         }
 
         image.fill(Qt::white);
 
         if (!drawPlot(&image)) {
-            showError(
-                QStringLiteral("Cannot render the plot image.")
-                );
-            return;
+            return tr("Cannot render the plot image.");
         }
 
-        const QByteArray imageFormat =
-            formatIndex == 1
-                ? QByteArray("png")
-                : QByteArray("jpeg");
+        QImageWriter writer(&output, png ? QByteArray("png") : QByteArray("jpeg"));
 
-        QImageWriter writer(&output, imageFormat);
-
-        if (formatIndex == 2) {
+        if (jpeg) {
             writer.setQuality(95);
         }
 
         if (!writer.write(image)) {
-            showError(writer.errorString());
-            return;
+            return writer.errorString();
         }
     }
 
-    if (!output.commit()) {
-        showError(output.errorString());
-    }
+    return output.commit() ? QString{} : output.errorString();
 }

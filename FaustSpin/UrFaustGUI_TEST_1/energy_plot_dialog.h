@@ -20,6 +20,8 @@ public:
     static void drawPlot(QGraphicsView &view,
                          const UrFaustSim::SimulationResult &result,
                          const QString &energyAxisLabel);
+    static QString writePlot(QGraphicsScene &scene, const QString &fileName,
+                             const QString &title);
 protected:
     void resizeEvent(QResizeEvent *event) override;
 private:
@@ -29,3 +31,4 @@ private:
 };
 
 #endif // ENERGY_PLOT_DIALOG_H
+
