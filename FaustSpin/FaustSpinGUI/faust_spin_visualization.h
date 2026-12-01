@@ -3,8 +3,15 @@
 
 #include <QDialog>
 
+class QLabel;
+class QTextBrowser;
+
 namespace FaustSpinSim {
 struct SimulationResult;
+}
+
+namespace WriteFileFaustSpinSimulation {
+enum class ResultFrames;
 }
 
 namespace Ui {
@@ -20,7 +27,8 @@ public:
     ~FaustSpinVisualization() override;
 
     // The result must remain alive and stable while this dialog is open.
-    void setResult(const FaustSpinSim::SimulationResult &result);
+    void setResult(const FaustSpinSim::SimulationResult &result,
+                   WriteFileFaustSpinSimulation::ResultFrames totalMomentFrames);
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 private:
@@ -28,7 +36,10 @@ private:
     void openSaveFrameDialog();
 
     Ui::FaustSpinVisualization *ui;
+    QLabel *legacyFrameInfoLabel_ = nullptr;
+    QTextBrowser *frameInfoBrowser_ = nullptr;
     const FaustSpinSim::SimulationResult *result_ = nullptr;
+    WriteFileFaustSpinSimulation::ResultFrames totalMomentFrames_{};
 };
 
 #endif // FAUST_SPIN_VISUALIZATION_H

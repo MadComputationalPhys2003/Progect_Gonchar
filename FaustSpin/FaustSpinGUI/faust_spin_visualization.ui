@@ -111,14 +111,14 @@
       <widget class="QLabel" name="frameInfoLabel">
        <property name="geometry">
         <rect>
-         <x>70</x>
-         <y>740</y>
-         <width>66</width>
-         <height>20</height>
+         <x>20</x>
+         <y>710</y>
+         <width>381</width>
+         <height>201</height>
         </rect>
        </property>
        <property name="text">
-        <string>No results</string>
+        <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;center&quot;&gt;No results&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
        </property>
        <property name="wordWrap">
         <bool>true</bool>

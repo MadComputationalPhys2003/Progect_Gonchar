@@ -347,7 +347,8 @@ MainWindow::MainWindow(QWidget *parent)
                 }
 
                 FaustSpinVisualization visualization(&dialog);
-                visualization.setResult(*faustSpinResult_);
+                const auto frames = saveFaustSpinTxtAction_->data().value<AdditionalCalculusFrames>();
+                visualization.setResult(*faustSpinResult_, frames.totalMoment);
                 visualization.exec();
             });
         }
