@@ -100,7 +100,7 @@ namespace Curves1 {
 		double& theta = angle_flag == 0 ? angle : other_angle;
 		double& phi = angle_flag == 0 ? other_angle : angle;
 		std::vector<std::pair<double, double>> tmmvbd;
-		tmmvbd.resize(N_points + 1);
+		tmmvbd.resize(N_points);
 		config.zeemanEnabled = true;
 		for (std::size_t i = 0; i < N_points; i++) {
 			angle = angle_min + (1.0 * i) * step;
@@ -129,7 +129,7 @@ namespace Curves1 {
 		double step = (B_max - B_min) * 1.0 / (N_points - 1.0);
 		double B = B_min;
 		std::vector<std::pair<double, double>> tmmdvb_abs;
-		tmmdvb_abs.resize(N_points + 1);
+		tmmdvb_abs.resize(N_points);
 		auto config = res.config;
 		config.zeemanEnabled = true;
 		const double norm = Vector3D_Decart::norm(field_direction);
@@ -142,7 +142,7 @@ namespace Curves1 {
 			field_direction[1] / norm,
 			field_direction[2] / norm
 		};
-		for (std::size_t i = 0; i < N_points + 1; i++) {
+		for (std::size_t i = 0; i < N_points; i++) {
 			B = B_min + i * step;
 			config.magneticField = B * unit_direction;
 			FaustSpinSim::Simulation simulation(config);

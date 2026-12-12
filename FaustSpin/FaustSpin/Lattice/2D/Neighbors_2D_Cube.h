@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <utility>
 #include <vector>
-namespace Neighbors2D {
+namespace Neighbors2DCube {
 	struct NeighborData {
 		std::vector<uint64_t> indices;
 		std::uint8_t count{};
@@ -13,7 +13,7 @@ namespace Neighbors2D {
 		std::vector<std::size_t> matrixIndexBySlot;
 	};
 
-	inline NeighborData get_neighbors_periodic_BC_2D(const Lattice2D::Lattice2D_Data& ld) {
+	inline NeighborData get_neighbors_periodic_BC_2D_Cube(const Lattice2D::Lattice2D_Data& ld) {
 		NeighborData nd;
 		nd.indices.resize(4 * ld.get_N());
 		uint64_t lx = ld.get_Lx();

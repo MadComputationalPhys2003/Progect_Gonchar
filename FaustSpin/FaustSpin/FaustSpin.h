@@ -21,23 +21,31 @@ namespace FaustSpin {
 		two,
 		three
 	};
+	enum class LatticeType{
+		square,
+		triangle,
+		honeycomb,
+		simplecube,
+		BCC,
+		FCC
+	};
 	struct NeighborInit {
 	private:
 		Dimension dim;
 		Neighbors1D::NeighborData ND1D;
-		Neighbors2D::NeighborData ND2D;
-		Neighbors3D::NeighborData ND3D;
+		Neighbors2DCube::NeighborData ND2D;
+		Neighbors3DCube::NeighborData ND3D;
 	public:
 		NeighborInit(const Lattice1D::Lattice1D_Data& lattice) :
 			dim(Dimension::one), ND1D(Neighbors1D::get_neighbors_periodic_BC_1D(lattice))
 		{
 		}
 		NeighborInit(const Lattice2D::Lattice2D_Data& lattice) :
-			dim(Dimension::two), ND2D(Neighbors2D::get_neighbors_periodic_BC_2D(lattice))
+            dim(Dimension::two), ND2D(Neighbors2DCube::get_neighbors_periodic_BC_2D_Cube(lattice))
 		{
 		}
 		NeighborInit(const Lattice3D::Lattice3D_Data& lattice) :
-			dim(Dimension::three), ND3D(Neighbors3D::get_neighbors_periodic_BC_3D(lattice))
+			dim(Dimension::three), ND3D(Neighbors3DCube::get_neighbors_periodic_BC_3D_Cube(lattice))
 		{
 		}
 		const std::vector<uint64_t>& getIndices() const {
@@ -554,7 +562,10 @@ namespace FaustSpin {
 		auto& ions = sps.getIons();
 		const std::size_t count = sps.getLattice().getN();
 		for (std::size_t i = 0; i < count; i++) {
-			auto h = HamiltonianTermsAndMinAlgorithms::Local_field(sps, i);
+			if (sps.ion_anisotropy == true) {
+
+			}
+			auto h =HamiltonianTermsAndMinAlgorithms::Local_field(sps, i);
 			double h_norm = Vector3D_Decart::norm(h);
 
 			if (h_norm > 1.0e-15) {

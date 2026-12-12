@@ -1,5 +1,6 @@
 #include "spin_opengl_widget.h"
 
+#include <QApplication>
 #include <QDebug>
 #include <QMatrix4x4>
 #include <QOpenGLContext>
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QtMath>
@@ -160,6 +162,7 @@ void SpinOpenGLWidget::setFrame(
     std::size_t fieldStride)
 {
     vertices.clear();
+    latticeEdges.clear();
     spinVertexCount = 0;
     latticeVertexCount = 0;
     nodeVertexCount = 0;
@@ -282,6 +285,7 @@ void SpinOpenGLWidget::setFrame(
         [&](std::size_t from, std::size_t to)
     {
         if (to < nodePositions.size()) {
+            latticeEdges.emplace_back(from, to);
             addLine(
                 nodePositions[from],
                 nodePositions[to],
@@ -460,13 +464,11 @@ void main()
     geometryDirty = true;
 }
 
-void SpinOpenGLWidget::paintGL()
+void SpinOpenGLWidget::cameraMatrices(QMatrix4x4 &projection, QMatrix4x4 &view) const
 {
     const float aspect =
         static_cast<float>(std::max(1, width())) /
         static_cast<float>(std::max(1, height()));
-
-    QMatrix4x4 projection;
 
     if (orthographicView) {
         const float halfHeight =
@@ -503,11 +505,17 @@ void SpinOpenGLWidget::paintGL()
         -sinPitch * sinYaw,
         cosPitch);
 
-    QMatrix4x4 view;
     view.lookAt(
         eye,
         QVector3D(0.0f, 0.0f, 0.0f),
         cameraUp);
+}
+
+void SpinOpenGLWidget::paintGL()
+{
+    QMatrix4x4 projection;
+    QMatrix4x4 view;
+    cameraMatrices(projection, view);
     svgProjection = projection;
     svgView = view;
 
@@ -601,6 +609,13 @@ void SpinOpenGLWidget::mouseMoveEvent(QMouseEvent *event)
     const QPointF delta =
         event->position() - lastMousePosition;
 
+    if (pickingEnabled && !dragging &&
+        delta.manhattanLength() < QApplication::startDragDistance()) {
+        event->accept();
+        return;
+    }
+
+    dragging = true;
     lastMousePosition = event->position();
 
     yaw = std::remainder(
@@ -760,6 +775,7 @@ void SpinOpenGLWidget::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton) {
         lastMousePosition = event->position();
+        dragging = false;
 
         event->accept();
         return;
@@ -767,6 +783,119 @@ void SpinOpenGLWidget::mousePressEvent(QMouseEvent *event)
 
     QOpenGLWidget::mousePressEvent(event);
 }
+
+void SpinOpenGLWidget::setPickingEnabled(bool enabled)
+{
+    pickingEnabled = enabled;
+}
+
+void SpinOpenGLWidget::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (!pickingEnabled || event->button() != Qt::LeftButton) {
+        QOpenGLWidget::mouseReleaseEvent(event);
+        return;
+    }
+
+    if (!dragging &&
+        (event->position() - lastMousePosition).manhattanLength() < QApplication::startDragDistance()) {
+        pickAt(event->position());
+    }
+    dragging = false;
+    event->accept();
+}
+
+namespace {
+
+struct ProjectedPoint {
+    QPointF position;
+    qreal depth;
+};
+
+std::optional<ProjectedPoint> projectPoint(const QMatrix4x4 &transform,
+                                           const float (&position)[3],
+                                           qreal width, qreal height)
+{
+    const QVector4D clip = transform * QVector4D(position[0], position[1], position[2], 1.0f);
+    if (clip.w() <= 0.0f) {
+        return std::nullopt;
+    }
+    const float inverseW = 1.0f / clip.w();
+    return ProjectedPoint{
+        QPointF((clip.x() * inverseW + 1.0f) * width * 0.5,
+                (1.0f - clip.y() * inverseW) * height * 0.5),
+        clip.z() * inverseW
+    };
+}
+
+} // namespace
+
+void SpinOpenGLWidget::pickAt(const QPointF &position)
+{
+    struct Hit {
+        std::size_t index;
+        qreal distanceSquared;
+        qreal depth;
+    };
+    std::optional<Hit> closest;
+    const auto consider = [&](std::size_t index, const ProjectedPoint &point, qreal radius) {
+        const auto delta = point.position - position;
+        const qreal distanceSquared = QPointF::dotProduct(delta, delta);
+        if (distanceSquared > radius * radius || point.depth < -1.0 || point.depth > 1.0 ||
+            !QRectF(rect()).contains(point.position)) {
+            return;
+        }
+        // Prefer the front primitive when both hits are equally close to the cursor.
+        if (!closest || distanceSquared < closest->distanceSquared - 1.0 ||
+            (std::abs(distanceSquared - closest->distanceSquared) <= 1.0 &&
+             point.depth < closest->depth)) {
+            closest = Hit{index, distanceSquared, point.depth};
+        }
+    };
+
+    QMatrix4x4 projection;
+    QMatrix4x4 view;
+    cameraMatrices(projection, view);
+    const QMatrix4x4 transform = projection * view;
+    const auto nodeStart = static_cast<std::size_t>(spinVertexCount + latticeVertexCount);
+    std::vector<std::optional<ProjectedPoint>> projected;
+    projected.reserve(static_cast<std::size_t>(nodeVertexCount));
+    for (int i = 0; i < nodeVertexCount; ++i) {
+        const auto index = static_cast<std::size_t>(i);
+        projected.push_back(projectPoint(transform, vertices[nodeStart + index].position,
+                                         width(), height()));
+        if (projected.back()) {
+            consider(index, *projected.back(), 7.0);
+        }
+    }
+    if (closest) {
+        emit ionPicked(closest->index);
+        return;
+    }
+
+    for (std::size_t i = 0; i < latticeEdges.size(); ++i) {
+        const auto [first, second] = latticeEdges[i];
+        const auto &a = projected[first];
+        const auto &b = projected[second];
+        if (!a || !b) {
+            continue;
+        }
+        const QPointF segment = b->position - a->position;
+        const qreal lengthSquared = QPointF::dotProduct(segment, segment);
+        if (lengthSquared == 0.0) {
+            continue;
+        }
+        const qreal fraction = std::clamp(QPointF::dotProduct(position - a->position, segment) /
+                                              lengthSquared, 0.0, 1.0);
+        consider(i, {a->position + fraction * segment, std::lerp(a->depth, b->depth, fraction)}, 5.0);
+    }
+    if (closest) {
+        const auto [first, second] = latticeEdges[closest->index];
+        emit edgePicked(first, second);
+    } else {
+        emit selectionCleared();
+    }
+}
+
 bool SpinOpenGLWidget::saveSvg(
     const QString& fileName,
     QString& errorMessage,
@@ -832,30 +961,14 @@ bool SpinOpenGLWidget::saveSvg(
                     static_cast<std::size_t>(first + offset)
                 ];
 
-                const QVector4D clip = transform * QVector4D(
-                                           vertex.position[0],
-                                           vertex.position[1],
-                                           vertex.position[2],
-                                           1.0f
-                                           );
-
-                if (clip.w() <= 0.0f) {
+                const auto point = projectPoint(transform, vertex.position, imageWidth, imageHeight);
+                if (!point) {
                     visible = false;
                     break;
                 }
 
-                const float inverseW = 1.0f / clip.w();
-
-                const qreal x =
-                    (clip.x() * inverseW + 1.0f)
-                    * imageWidth * 0.5;
-
-                const qreal y =
-                    (1.0f - clip.y() * inverseW)
-                    * imageHeight * 0.5;
-
-                primitive.points.append(QPointF(x, y));
-                primitive.depth += clip.z() * inverseW;
+                primitive.points.append(point->position);
+                primitive.depth += static_cast<float>(point->depth);
             }
 
             if (visible) {

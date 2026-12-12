@@ -19,20 +19,27 @@
 #include <QShortcut>
 #include <QTextBrowser>
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <limits>
+#include <numbers>
 
 FaustSpinVisualization::FaustSpinVisualization(QWidget *parent)
     : QDialog(parent)
     , ui(new Ui::FaustSpinVisualization)
 {
     ui->setupUi(this);
-    legacyFrameInfoLabel_ = findChild<QLabel *>(QStringLiteral("frameInfoLabel"));
+    auto *legacyFrameInfoLabel = findChild<QLabel *>(QStringLiteral("frameInfoLabel"));
     frameInfoBrowser_ = findChild<QTextBrowser *>(QStringLiteral("textBrowserFrameInfoLabel"));
+    if (!frameInfoBrowser_ && legacyFrameInfoLabel) {
+        frameInfoBrowser_ = new QTextBrowser(legacyFrameInfoLabel->parentWidget());
+        frameInfoBrowser_->setObjectName(QStringLiteral("textBrowserFrameInfoLabel"));
+        frameInfoBrowser_->setGeometry(legacyFrameInfoLabel->geometry());
+    }
     if (frameInfoBrowser_) {
         frameInfoBrowser_->setPlainText(tr("No results"));
-        if (legacyFrameInfoLabel_) {
-            legacyFrameInfoLabel_->hide();
+        if (legacyFrameInfoLabel) {
+            legacyFrameInfoLabel->hide();
         }
     }
 
@@ -57,6 +64,7 @@ FaustSpinVisualization::FaustSpinVisualization(QWidget *parent)
             });
     ui->visualizationScrollArea->widget()->setMinimumHeight(936);
     ui->spinOpenGLWidget->installEventFilter(this);
+    ui->spinOpenGLWidget->setPickingEnabled(true);
     ui->visualizationScrollArea->setFocusPolicy(Qt::StrongFocus);
     ui->visualizationScrollArea->setFocus();
     setWindowTitle(tr("FaustSpin Visualization"));
@@ -96,6 +104,19 @@ FaustSpinVisualization::FaustSpinVisualization(QWidget *parent)
             ui->spinOpenGLWidget, &SpinOpenGLWidget::resetView);
     connect(ui->saveSvgButton, &QPushButton::clicked,
             this, &FaustSpinVisualization::openSaveFrameDialog);
+    connect(ui->spinOpenGLWidget, &SpinOpenGLWidget::ionPicked, this, [this](std::size_t ion) {
+        selection_ = Selection{ion, std::nullopt};
+        updateFrameInfo();
+    });
+    connect(ui->spinOpenGLWidget, &SpinOpenGLWidget::edgePicked, this,
+            [this](std::size_t first, std::size_t second) {
+                selection_ = Selection{first, second};
+                updateFrameInfo();
+            });
+    connect(ui->spinOpenGLWidget, &SpinOpenGLWidget::selectionCleared, this, [this] {
+        selection_.reset();
+        updateFrameInfo();
+    });
 }
 
 FaustSpinVisualization::~FaustSpinVisualization()
@@ -109,6 +130,7 @@ void FaustSpinVisualization::setResult(
 {
     result_ = &result;
     totalMomentFrames_ = totalMomentFrames;
+    selection_.reset();
     const QSignalBlocker sliderBlocker(ui->frameSlider);
     const QSignalBlocker spinBoxBlocker(ui->frameSpinBox);
 
@@ -142,11 +164,7 @@ void FaustSpinVisualization::setResult(
         updateFrame(lastFrame);
     } else {
         ui->spinOpenGLWidget->setFrame({}, {});
-        if (frameInfoBrowser_) {
-            frameInfoBrowser_->setPlainText(tr("No results"));
-        } else if (legacyFrameInfoLabel_) {
-            legacyFrameInfoLabel_->setText(tr("No results"));
-        }
+        updateFrameInfo();
     }
 }
 
@@ -198,31 +216,60 @@ void FaustSpinVisualization::updateFrame(int frameIndex)
     ui->spinOpenGLWidget->setFrame(
         viewConfig, {frame.sweep, frame.energy, frame.spinDirections},
         fieldDirection, fieldStride);
+    updateFrameInfo();
+}
 
-    const auto iteration = static_cast<qulonglong>(frame.sweep);
-    if (frameInfoBrowser_) {
-        using WriteFileFaustSpinSimulation::ResultFrames;
-        const bool hasTotalMoment = totalMomentFrames_ == ResultFrames::All ||
-                                    (totalMomentFrames_ == ResultFrames::Last && index == result_->frames.size() - 1);
-        QString momentText = tr("Not calculated for this frame");
-        if (hasTotalMoment) {
-            const auto moment = IonMagneticMoment::total_magnetic_moment(*result_, index);
-            momentText = tr("(%1, %2, %3) meV/T")
-                             .arg(moment[0], 0, 'g', 12)
-                             .arg(moment[1], 0, 'g', 12)
-                             .arg(moment[2], 0, 'g', 12);
-        }
-        frameInfoBrowser_->setPlainText(
-            tr("Iteration: %1\nEnergy: %2 meV\nTotal magnetic moment (Mx, My, Mz): %3")
-                .arg(iteration)
-                .arg(frame.energy, 0, 'g', 12)
-                .arg(momentText));
-    } else if (legacyFrameInfoLabel_) {
-        legacyFrameInfoLabel_->setText(tr("Iteration: %1 | Energy: %2 meV | Spins: %3")
-                                           .arg(iteration)
-                                           .arg(frame.energy, 0, 'g', 12)
-                                           .arg(static_cast<qulonglong>(frame.spinDirections.size())));
+void FaustSpinVisualization::updateFrameInfo()
+{
+    if (!frameInfoBrowser_) {
+        return;
     }
+    if (!result_ || result_->frames.empty()) {
+        frameInfoBrowser_->setPlainText(tr("No results"));
+        return;
+    }
+
+    const auto index = static_cast<std::size_t>(ui->frameSpinBox->value());
+    const auto &frame = result_->frames[index];
+    const auto formatMoment = [this](const FaustSpinSim::Vector3 &moment) {
+        return tr("(%1, %2, %3) meV/T")
+        .arg(moment[0], 0, 'g', 12)
+            .arg(moment[1], 0, 'g', 12)
+            .arg(moment[2], 0, 'g', 12);
+    };
+    using WriteFileFaustSpinSimulation::ResultFrames;
+    const bool hasTotalMoment = totalMomentFrames_ == ResultFrames::All ||
+                                (totalMomentFrames_ == ResultFrames::Last && index == result_->frames.size() - 1);
+    const QString momentText = hasTotalMoment
+                                   ? formatMoment(IonMagneticMoment::total_magnetic_moment(*result_, index))
+                                   : tr("Not calculated for this frame");
+    QString info = tr("Iteration: %1\nEnergy: %2 meV\nTotal magnetic moment (Mx, My, Mz): %3")
+                       .arg(static_cast<qulonglong>(frame.sweep))
+                       .arg(frame.energy, 0, 'g', 12)
+                       .arg(momentText);
+
+    if (selection_) {
+        const auto first = selection_->firstIon;
+        const auto firstId = static_cast<qulonglong>(result_->spinIndices[first]);
+        if (selection_->secondIon) {
+            const auto second = *selection_->secondIon;
+            const auto secondId = static_cast<qulonglong>(result_->spinIndices[second]);
+            const double cosAngle = Vector3D_Decart::scalar_product(
+                frame.spinDirections[first], frame.spinDirections[second]);
+            const double angle = std::acos(std::clamp(cosAngle, -1.0, 1.0))
+                                 * (180.0 / std::numbers::pi);
+            info += tr("\n\nIons: %1 and %2\nAngle between spins: %3 degrees")
+                        .arg(firstId)
+                        .arg(secondId)
+                        .arg(angle, 0, 'g', 12);
+        } else {
+            const auto moment = IonMagneticMoment::ion_magnetic_moment(*result_, index, first);
+            info += tr("\n\nIon: %1\nMagnetic moment (Mx, My, Mz): %2")
+                        .arg(firstId)
+                        .arg(formatMoment(moment));
+        }
+    }
+    frameInfoBrowser_->setPlainText(info);
 }
 
 void FaustSpinVisualization::openSaveFrameDialog()

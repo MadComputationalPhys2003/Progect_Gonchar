@@ -12,6 +12,7 @@
 #include <QMatrix4x4>
 #include <QString>
 #include <memory>
+#include <utility>
 #include <vector>
 #include <QColor>
 #include <QImage>
@@ -37,6 +38,7 @@ public:
     void setViewAlongY();
     void setViewAlongZ();
     void resetView();
+    void setPickingEnabled(bool enabled);
     bool saveSvg(
         const QString& fileName,
         QString& errorMessage,
@@ -45,12 +47,19 @@ public:
         );
 
     QImage captureFrame(const QColor& backgroundColor);
+
+signals:
+    void ionPicked(std::size_t ionIndex);
+    void edgePicked(std::size_t firstIon, std::size_t secondIon);
+    void selectionCleared();
+
 protected:
     void initializeGL() override;
     void paintGL() override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 private:
     struct Vertex {
         float position[3];
@@ -58,6 +67,7 @@ private:
     };
 
     std::vector<Vertex> vertices;
+    std::vector<std::pair<std::size_t, std::size_t>> latticeEdges;
     int spinVertexCount = 0;
     int coneVertexCount = 0;
 
@@ -73,6 +83,8 @@ private:
     int latticeVertexCount = 0;
     int nodeVertexCount = 0;
     QPointF lastMousePosition;
+    bool pickingEnabled = false;
+    bool dragging = false;
 
     float yaw = -52.0f;
     float pitch = 29.0f;
@@ -90,6 +102,8 @@ private:
         const QVector3D &color);
 
     void cleanup();
+    void cameraMatrices(QMatrix4x4 &projection, QMatrix4x4 &view) const;
+    void pickAt(const QPointF &position);
     void drawOrientationAxes(
         QPainter &painter,
         const QMatrix4x4 &view);

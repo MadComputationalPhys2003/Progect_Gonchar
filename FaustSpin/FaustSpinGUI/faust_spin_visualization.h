@@ -2,8 +2,9 @@
 #define FAUST_SPIN_VISUALIZATION_H
 
 #include <QDialog>
+#include <cstddef>
+#include <optional>
 
-class QLabel;
 class QTextBrowser;
 
 namespace FaustSpinSim {
@@ -32,14 +33,21 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 private:
+    struct Selection {
+        std::size_t firstIon;
+        std::optional<std::size_t> secondIon;
+    };
+
     void updateFrame(int frameIndex);
+    void updateFrameInfo();
     void openSaveFrameDialog();
 
     Ui::FaustSpinVisualization *ui;
-    QLabel *legacyFrameInfoLabel_ = nullptr;
     QTextBrowser *frameInfoBrowser_ = nullptr;
+    std::optional<Selection> selection_;
     const FaustSpinSim::SimulationResult *result_ = nullptr;
     WriteFileFaustSpinSimulation::ResultFrames totalMomentFrames_{};
 };
 
 #endif // FAUST_SPIN_VISUALIZATION_H
+
