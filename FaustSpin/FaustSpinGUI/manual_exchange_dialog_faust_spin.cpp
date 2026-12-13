@@ -2,6 +2,7 @@
 #include "ui_manual_exchange_dialog_faust_spin.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMatrix4x4>
@@ -28,19 +29,21 @@
 namespace {
 
 constexpr int matrixSize = 3;
+constexpr std::size_t maxPreviewBonds = 1024;
+constexpr std::size_t maxLabeledSites = 32;
 
 QVector3D sitePosition(const FaustSpin::InitLattice &lattice,
                        FaustSpin::Dimension dimension, std::size_t site)
 {
     switch (dimension) {
     case FaustSpin::Dimension::one:
-        return {static_cast<float>(site), 0, 0};
+        return {static_cast<float>(lattice.get_lattice1D().get_cell(site).x), 0, 0};
     case FaustSpin::Dimension::two: {
-        const auto [x, y] = lattice.get_lattice2D().get_coords(site);
+        const auto &[x, y] = lattice.get_lattice2D().get_cell(site);
         return {static_cast<float>(x), static_cast<float>(y), 0};
     }
     case FaustSpin::Dimension::three: {
-        const auto [x, y, z] = lattice.get_lattice3D().get_coords(site);
+        const auto &[x, y, z] = lattice.get_lattice3D().get_cell(site);
         return {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
     }
     }
@@ -50,10 +53,10 @@ QVector3D sitePosition(const FaustSpin::InitLattice &lattice,
 QString formatSite(std::size_t site, const QVector3D &position)
 {
     return QStringLiteral("%1 (%2, %3, %4)")
-    .arg(static_cast<qulonglong>(site))
-        .arg(position.x(), 0, 'f', 0)
-        .arg(position.y(), 0, 'f', 0)
-        .arg(position.z(), 0, 'f', 0);
+        .arg(static_cast<qulonglong>(site))
+        .arg(position.x(), 0, 'g', 7)
+        .arg(position.y(), 0, 'g', 7)
+        .arg(position.z(), 0, 'g', 7);
 }
 
 QString bondTitle(std::size_t i, std::size_t j)
@@ -101,14 +104,31 @@ public:
             sites_.push_back(sitePosition(lattice, dimension, i));
         }
 
-        center_ = sites_.back() / 2.0f;
+        auto lower = sites_.front();
+        auto upper = lower;
+        for (const auto &site : sites_) {
+            for (int axis = 0; axis < 3; ++axis) {
+                lower[axis] = std::min(lower[axis], site[axis]);
+                upper[axis] = std::max(upper[axis], site[axis]);
+            }
+        }
+        center_ = (lower + upper) / 2.0f;
+        radius_ = (upper - lower).length() / 2.0f;
         const auto &pairs = lattice.getUniquePairs();
         showAllBondLabels_ = dimension != FaustSpin::Dimension::three && pairs.size() <= 24;
+        float nearestSquared = std::numeric_limits<float>::infinity();
+        for (const auto &[i, j] : pairs) {
+            const float distanceSquared = (sites_[i] - sites_[j]).lengthSquared();
+            if (distanceSquared > 0) {
+                nearestSquared = std::min(nearestSquared, distanceSquared);
+            }
+        }
         bonds_.reserve(pairs.size());
         for (const auto &[i, j] : pairs) {
             const QVector3D &a = sites_.at(i);
             const QVector3D &b = sites_.at(j);
-            Bond bond{i, j, (a + b) / 2.0f, (b - a).lengthSquared() > 1.0f};
+            Bond bond{i, j, (a + b) / 2.0f,
+                      (b - a).lengthSquared() > nearestSquared * (1.0f + 1.0e-4f)};
             if (bond.periodic) {
                 const QPointF start = obliquePosition(a);
                 const QPointF end = obliquePosition(b);
@@ -121,9 +141,10 @@ public:
         }
     }
 
-    const QVector3D &site(std::size_t index) const
+    void setShowPeriodicBonds(bool show)
     {
-        return sites_.at(index);
+        showPeriodicBonds_ = show;
+        update();
     }
 
 protected:
@@ -142,7 +163,7 @@ protected:
         rotation.rotate(yaw_, 0, 1, 0);
         const qreal side = std::min(width(), height());
         const qreal scale = zoom_ * std::max<qreal>(side - 60, 1) /
-                            (2.0 * center_.length() + 1.15);
+                            (2.0 * radius_ + 1.15);
         const QPointF origin = QPointF(width() / 2.0, height() / 2.0) + pan_;
         const auto project = [&](const QVector3D &position) {
             const QVector3D rotated = rotation.map(position - center_);
@@ -155,9 +176,13 @@ protected:
             projectedSites_.push_back(project(site));
         }
 
-        paths_.clear();
-        paths_.reserve(bonds_.size());
-        for (const auto &bond : bonds_) {
+        paths_.resize(bonds_.size());
+        const int selected = editor_.currentBond_;
+        for (std::size_t k = 0; k < bonds_.size(); ++k) {
+            if (!bondIsVisible(k)) {
+                continue;
+            }
+            const auto &bond = bonds_[k];
             const auto &a = projectedSites_[bond.i];
             const auto &b = projectedSites_[bond.j];
             const auto control = project(bond.control);
@@ -167,10 +192,9 @@ protected:
             } else {
                 path.lineTo(b.point);
             }
-            paths_.push_back({std::move(path), a.depth, control.depth, b.depth});
+            paths_[k] = {std::move(path), a.depth, control.depth, b.depth};
         }
 
-        const int selected = editor_.currentBond_;
         const QColor orange(QStringLiteral("#d65a00"));
         const QColor gray(QStringLiteral("#718096"));
         const auto drawBond = [&](int index, const QColor &color, qreal width) {
@@ -179,7 +203,7 @@ protected:
         };
 
         for (std::size_t k = 0; k < paths_.size(); ++k) {
-            if (static_cast<int>(k) != selected) {
+            if (static_cast<int>(k) != selected && bondIsVisible(k)) {
                 drawBond(static_cast<int>(k), gray, 1.5);
             }
         }
@@ -195,10 +219,12 @@ protected:
             painter.setPen(color);
             painter.setBrush(color);
             painter.drawEllipse(point, 6.0, 6.0);
-            const auto text = QString::number(static_cast<qulonglong>(i));
-            painter.setPen(Qt::black);
-            painter.drawText(point + QPointF(-painter.fontMetrics().horizontalAdvance(text) / 2.0,
-                                             7.0 + painter.fontMetrics().ascent()), text);
+            if (endpoint || sites_.size() <= maxLabeledSites) {
+                const auto text = QString::number(static_cast<qulonglong>(i));
+                painter.setPen(Qt::black);
+                painter.drawText(point + QPointF(-painter.fontMetrics().horizontalAdvance(text) / 2.0,
+                                                 7.0 + painter.fontMetrics().ascent()), text);
+            }
         }
 
         const auto drawLabel = [&](int index, const QColor &color) {
@@ -219,7 +245,9 @@ protected:
         if (showAllBondLabels_) {
             for (std::size_t k = 0; k < bonds_.size(); ++k) {
                 if (static_cast<int>(k) != selected) {
+                if (static_cast<int>(k) != selected && bondIsVisible(k)) {
                     drawLabel(static_cast<int>(k), Qt::black);
+                }
                 }
             }
         }
@@ -297,6 +325,12 @@ private:
         float startDepth, controlDepth, endDepth;
     };
 
+    bool bondIsVisible(std::size_t index) const
+    {
+        return showPeriodicBonds_ || !bonds_[index].periodic ||
+               static_cast<int>(index) == editor_.currentBond_;
+    }
+
     void pickBond(const QPointF &click)
     {
         constexpr qreal hitRadius = 7.0;
@@ -304,6 +338,9 @@ private:
         qreal bestDepth = -std::numeric_limits<qreal>::infinity();
         int best = -1;
         for (std::size_t k = 0; k < paths_.size(); ++k) {
+            if (!bondIsVisible(k)) {
+                continue;
+            }
             const auto &path = paths_[k];
             if (!path.curve.controlPointRect().adjusted(-hitRadius, -hitRadius,
                                                         hitRadius, hitRadius).contains(click)) {
@@ -347,6 +384,7 @@ private:
     std::vector<Projection> projectedSites_;
     std::vector<Path> paths_;
     QVector3D center_;
+    float radius_ = 0.0f;
     QPointF dragStart_;
     QPointF lastMouse_;
     QPointF pan_;
@@ -354,6 +392,7 @@ private:
     double pitch_ = 0.0;
     double zoom_ = 1.0;
     bool dragging_ = false;
+    bool showPeriodicBonds_ = false;
     bool showAllBondLabels_ = false;
 };
 
@@ -398,6 +437,7 @@ ManualExchangeDialogFaustSpin::ManualExchangeDialogFaustSpin(
     : QDialog(parent)
     , ui(std::make_unique<Ui::ManualExchangeDialogFaustSpin>())
     , lattice_(lattice)
+    , dimension_(dimension)
 {
     const auto count = lattice_.getUniquePairs().size();
     if (count == 0 || count > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
@@ -446,13 +486,20 @@ ManualExchangeDialogFaustSpin::ManualExchangeDialogFaustSpin(
     matrixEditor_ = new MatrixItemDelegate(table);
     table->setItemDelegate(matrixEditor_);
 
-    view_ = new LatticeView(*this, dimension, ui->latticeViewHost);
     auto *viewLayout = ui->latticeViewHost->layout();
-    if (!viewLayout) {
-        viewLayout = new QVBoxLayout(ui->latticeViewHost);
-        viewLayout->setContentsMargins(0, 0, 0, 0);
+    if (count <= maxPreviewBonds) {
+        view_ = new LatticeView(*this, dimension_, ui->latticeViewHost);
+        viewLayout->addWidget(view_);
+        connect(ui->showPeriodicBonds, &QCheckBox::toggled,
+                view_, &LatticeView::setShowPeriodicBonds);
+    } else {
+        auto *message = new QLabel(
+            tr("This lattice has %1 exchange bonds. Select a bond by index to view its coordinates and edit its matrix.")
+                .arg(static_cast<qulonglong>(count)), ui->latticeViewHost);
+        message->setWordWrap(true);
+        viewLayout->addWidget(message);
+        ui->showPeriodicBonds->hide();
     }
-    viewLayout->addWidget(view_);
 
     ui->exchangeBondIndex->setRange(0, static_cast<int>(count) - 1);
     ui->exchangeBondIndex->setKeyboardTracking(false);
@@ -524,8 +571,8 @@ void ManualExchangeDialogFaustSpin::selectBond(int index)
         QStringLiteral("<span style=\"font-size:22pt; font-weight:bold; color:#d65a00;\">%1</span>"
                        "<br>%2")
             .arg(bondTitle(i, j),
-                 tr("i = %1<br>j = %2").arg(formatSite(i, view_->site(i)),
-                                            formatSite(j, view_->site(j)))));
+                 tr("i = %1<br>j = %2").arg(formatSite(i, sitePosition(lattice_, dimension_, i)),
+                                            formatSite(j, sitePosition(lattice_, dimension_, j)))));
     const auto &matrix = matrices_[index];
     auto *table = ui->exchangeMatrixTable;
     for (int row = 0; row < matrixSize; ++row) {
@@ -534,7 +581,9 @@ void ManualExchangeDialogFaustSpin::selectBond(int index)
                 matrix[row * matrixSize + column], 'g', std::numeric_limits<double>::max_digits10));
         }
     }
-    view_->update();
+    if (view_) {
+        view_->update();
+    }
 }
 
 void ManualExchangeDialogFaustSpin::accept()

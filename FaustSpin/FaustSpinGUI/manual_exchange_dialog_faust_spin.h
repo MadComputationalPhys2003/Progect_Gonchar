@@ -31,8 +31,9 @@ private:
 
     std::unique_ptr<Ui::ManualExchangeDialogFaustSpin> ui;
     const FaustSpin::InitLattice &lattice_;
+    FaustSpin::Dimension dimension_;
     std::vector<FM::Matrix> matrices_;
     MatrixItemDelegate *matrixEditor_;
-    LatticeView *view_;
+    LatticeView *view_ = nullptr;
     int currentBond_ = -1;
 };

@@ -96,12 +96,16 @@ UrFaust::InitLattice exchangeLatticeFor(
         return UrFaust::InitLattice(config.lx, 0);
 
     case UrFaust::Dimension::two:
-        return UrFaust::InitLattice(config.lx, config.ly, 0, 0);
+        return UrFaust::InitLattice(
+            config.packedLx(), config.ly, 0, 0,
+            config.latticeType.value_or(UrFaust::LatticeType::square)
+            );
 
     case UrFaust::Dimension::three:
         return UrFaust::InitLattice(
-            config.lx, config.ly, config.lz, 0, 0, 0
-        );
+            config.packedLx(), config.ly, config.lz, 0, 0, 0,
+            config.latticeType.value_or(UrFaust::LatticeType::simplecube)
+            );
 
     default:
         throw std::invalid_argument("Unknown lattice dimension");
