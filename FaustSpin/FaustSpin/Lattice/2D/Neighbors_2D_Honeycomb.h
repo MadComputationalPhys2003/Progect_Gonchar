@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-namespace Neighbors2D {
+namespace Neighbors2D_Honeycomb {
 	inline NeighborData get_neighbors_periodic_BC_2D_honeycomb(
 		const Lattice2D::Lattice2D_Data& ld)
 	{

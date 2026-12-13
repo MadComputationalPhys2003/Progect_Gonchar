@@ -29,68 +29,64 @@ namespace FaustSpin {
 		BCC,
 		FCC
 	};
-	struct SetlatticeType2D
-	{
-	private:
-		NeighborData ND;
-		std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)> setters2D;
-		inline void setLatticeType2D(LatticeType LT, const Lattice2D::Lattice2D_Data& lattice) {
+	namespace Selectors {
+		inline std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)> select_setters2D(LatticeType LT) {
 			if (LT == LatticeType::square) {
-				ND = Neighbors2DCube::get_neighbors_periodic_BC_2D_Cube(lattice);
-				setters2D = Lattice2D_Setters::set_square_cell;
+				return Lattice2D_Setters::set_square_cell;
 			}
 			else if (LT == LatticeType::triangle) {
-				ND = Neighbors2DTriangle::get_neighbors_periodic_BC_2D_triangle(lattice);
-				setters2D = Lattice2D_Setters::set_triangle_cell;
+				return Lattice2D_Setters::set_triangle_cell;
 			}
 			else if (LT == LatticeType::honeycomb) {
-				ND = Neighbors2D::get_neighbors_periodic_BC_2D_honeycomb(lattice);
-				setters2D = Lattice2D_Setters::set_honeycomb_cell;
+				return Lattice2D_Setters::set_honeycomb_cell;
 			}
 			else {
 				throw std::invalid_argument("Unknown type of 2D lattice");
 			}
 		}
-	public:
-		SetlatticeType2D(LatticeType lt, const Lattice2D::Lattice2D_Data& lattice)
-		{
-			setLatticeType2D(lt, lattice);
+		inline NeighborData select_neighbors2D(LatticeType LT,const Lattice2D::Lattice2D_Data& lattice) {
+			if (LT == LatticeType::square) {
+				return Neighbors2DCube::get_neighbors_periodic_BC_2D_Cube(lattice) ;
+			}
+			else if (LT == LatticeType::triangle) {
+				return Neighbors2DTriangle::get_neighbors_periodic_BC_2D_triangle(lattice);
+			}
+			else if (LT == LatticeType::honeycomb) {
+				return Neighbors2D_Honeycomb::get_neighbors_periodic_BC_2D_honeycomb(lattice);
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
 		}
-		const NeighborData& getNeighbors2D() const { return ND; }
-		const std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)>& getSetter2D() const { return setters2D; }
-
-	};
-	struct SetlatticeType3D {
-	private:
-		NeighborData ND;
-		std::function<Cell3D(const Lattice3D::Lattice3D_Data&, double, double, double)> setters3D;
-		inline void setLatticeType3D(LatticeType LT, const Lattice3D::Lattice3D_Data& lattice) {
+		inline std::function<Cell3D(const Lattice3D::Lattice3D_Data&, double, double, double)> select_setters3D(LatticeType LT) {
 			if (LT == LatticeType::simplecube) {
-				ND = Neighbors3DCube::get_neighbors_periodic_BC_3D_Cube(lattice);
-				setters3D = Lattice3D_Setters::set_cube_cell;
+				return Lattice3D_Setters::set_cube_cell;
 			}
 			else if (LT == LatticeType::BCC) {
-				ND = Neighbors3DCube::get_neighbors_periodic_BC_3D_BCC(lattice);
-				setters3D = Lattice3D_Setters::set_BCC_cell;
+				return Lattice3D_Setters::set_BCC_cell;
 			}
 			else if (LT == LatticeType::FCC) {
-				ND = Neighbors3DCube::get_neighbors_periodic_BC_3D_FCC(lattice);
-				setters3D = Lattice3D_Setters::set_FCC_cell;
+				return Lattice3D_Setters::set_FCC_cell;
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		}
+		inline NeighborData select_neighbors3D(LatticeType LT, const Lattice3D::Lattice3D_Data& lattice) {
+			if (LT == LatticeType::simplecube) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_Cube(lattice);
+			}
+			else if (LT == LatticeType::BCC) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_BCC(lattice);
+			}
+			else if (LT == LatticeType::FCC) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_FCC(lattice);
 			}
 			else {
 				throw std::invalid_argument("Unknown type of 2D lattice");
 			}
 		};
-	public:
-		SetlatticeType3D(LatticeType lt, const Lattice3D::Lattice3D_Data& lattice)
-		{
-			setLatticeType3D(lt, lattice);
-		}
-		const NeighborData& getNeighbors3D() const { return ND; }
-		const std::function<Cell3D(const Lattice3D::Lattice3D_Data&, double, double,double)>& getSetter3D() const { return setters3D; }
-
-	};
-
+	}
 	struct NeighborInit {
 	private:
 		Dimension dim;
@@ -104,12 +100,12 @@ namespace FaustSpin {
 			dim(Dimension::one), ND1D(Neighbors1D::get_neighbors_periodic_BC_1D(lattice))
 		{
 		}
-		NeighborInit(LatticeType lltt,const Lattice2D::Lattice2D_Data& lattice, SetlatticeType2D slt2D) :
-            dim(Dimension::two),ND2D(slt2D.getNeighbors2D())
+		NeighborInit(LatticeType lltt,const Lattice2D::Lattice2D_Data& lattice) :
+            dim(Dimension::two),ND2D(Selectors::select_neighbors2D(lltt,lattice))
 		{
 		}
-		NeighborInit(LatticeType lltt,const Lattice3D::Lattice3D_Data& lattice, SetlatticeType3D slt3D) :
-			dim(Dimension::three), ND3D(slt3D.getNeighbors3D())
+		NeighborInit(LatticeType lltt,const Lattice3D::Lattice3D_Data& lattice) :
+			dim(Dimension::three), ND3D(Selectors::select_neighbors3D(lltt,lattice))
 		{
 		}
 		const std::vector<uint64_t>& getIndices() const {
@@ -174,12 +170,6 @@ namespace FaustSpin {
 		Lattice2D::Lattice2D_Data lattice2D;
 		Lattice3D::Lattice3D_Data lattice3D;
 		NeighborInit neighbors;
-		SetlatticeType2D chooselattice2Dtype(LatticeType lt, const Lattice2D::Lattice2D_Data& lattice) {
-			return SetlatticeType2D::SetlatticeType2D(lt, lattice);
-		}
-		SetlatticeType3D chooselattice3Dtype(LatticeType lt, const Lattice3D::Lattice3D_Data& lattice) {
-			return SetlatticeType3D::SetlatticeType3D(lt, lattice);
-		}
 	public:
 		InitLattice(uint64_t lx, uint64_t x_0) :
 			dim(Dimension::one),
@@ -192,19 +182,17 @@ namespace FaustSpin {
 		InitLattice(uint64_t lx, uint64_t ly, uint64_t x_0, uint64_t y_0,LatticeType lt) :
 			dim(Dimension::two),
 			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
-			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(lx, ly, x_0, y_0), 
-				chooselattice2Dtype(lt,lattice2D).getSetter2D())),
+			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(lx, ly, x_0, y_0),Selectors::select_setters2D(lt))),
 			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1, 1, 1, 1, 1, 1), Lattice3D_Setters::set_cube_cell)),
-			neighbors(lt,lattice2D, chooselattice2Dtype(lt,lattice2D))
+			neighbors(lt,lattice2D)
 		{
 		}
 		InitLattice(uint64_t lx, uint64_t ly, uint64_t lz, uint64_t x_0, uint64_t y_0, uint64_t z_0, LatticeType lt) :
 			dim(Dimension::three),
 			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
 			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(1, 1, 1, 1), Lattice2D_Setters::set_square_cell)),
-			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(lx, ly, lz, x_0, y_0, z_0),
-				chooselattice3Dtype(lt, lattice3D).getSetter3D())),
-			neighbors(lt,lattice3D, chooselattice3Dtype(lt,lattice3D))
+			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(lx, ly, lz, x_0, y_0, z_0),Selectors::select_setters3D(lt))),
+			neighbors(lt,lattice3D)
 		{
 		}
 	public:
