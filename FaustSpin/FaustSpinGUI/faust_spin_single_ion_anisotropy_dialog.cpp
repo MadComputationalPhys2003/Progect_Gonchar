@@ -34,7 +34,7 @@ std::size_t ionCount(const SimulationConfig &config)
 {
     using FaustSpin::Dimension;
     const std::array<std::uint64_t, 3> sizes{
-        config.lx,
+        config.packedLx(),
         config.dimension == Dimension::one ? 1 : config.ly,
         config.dimension == Dimension::three ? config.lz : 1
     };

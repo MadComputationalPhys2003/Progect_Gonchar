@@ -155,70 +155,122 @@ void SpinOpenGLWidget::addCone(
         addTriangle(base, rim1, rim0);
     }
 }
-void SpinOpenGLWidget::setFrame(
+void SpinOpenGLWidget::setLattice(
     const UrFaustSim::SimulationConfig &config,
-    const UrFaustSim::SimulationFrame &frame,
+    std::span<const std::pair<std::size_t, std::size_t>> exchangePairs)
+{
+    using UrFaust::Dimension;
+    using UrFaust::LatticeType;
+    const auto lx = config.packedLx();
+    latticeLy = config.dimension == Dimension::one ? 1 : config.ly;
+    latticeLz = config.dimension == Dimension::three ? config.lz : 1;
+    nodesPerCell = static_cast<std::size_t>(lx / config.lx);
+    nodePositions.clear();
+    latticeEdges.clear();
+    nodePositions.reserve(static_cast<std::size_t>(lx) * latticeLy * latticeLz);
+
+    switch (config.dimension) {
+    case Dimension::one:
+        for (std::uint64_t x = 0; x < lx; ++x) {
+            nodePositions.emplace_back(static_cast<float>(x), 0.0f, 0.0f);
+        }
+        break;
+    case Dimension::two: {
+        const auto lattice = Lattice2D::create_lattice2D(
+            Lattice2D::Lattice2D_Data(lx, latticeLy),
+            UrFaust::Selectors::select_setters2D(config.latticeType.value_or(LatticeType::square)));
+        for (std::size_t i = 0; i < lattice.get_N(); ++i) {
+            const auto &cell = lattice.get_cell(i);
+            nodePositions.emplace_back(static_cast<float>(cell.x), static_cast<float>(cell.y), 0.0f);
+        }
+        break;
+    }
+    case Dimension::three: {
+        const auto lattice = Lattice3D::create_lattice3D(
+            Lattice3D::Lattice3D_Data(lx, latticeLy, latticeLz),
+            UrFaust::Selectors::select_setters3D(config.latticeType.value_or(LatticeType::simplecube)));
+        for (std::size_t i = 0; i < lattice.get_N(); ++i) {
+            const auto &cell = lattice.get_cell(i);
+            nodePositions.emplace_back(static_cast<float>(cell.x), static_cast<float>(cell.y),
+                                       static_cast<float>(cell.z));
+        }
+        break;
+    }
+    }
+    if (nodePositions.empty()) {
+        return;
+    }
+
+    // Draw the nearest-neighbor bonds inside the displayed box.
+    // The simulation still accounts for bonds across the periodic boundary.
+    float nearestSquared = std::numeric_limits<float>::infinity();
+    for (const auto &[first, second] : exchangePairs) {
+        const float distanceSquared = (nodePositions[first] - nodePositions[second]).lengthSquared();
+        if (distanceSquared > 0.0f) {
+            nearestSquared = std::min(nearestSquared, distanceSquared);
+        }
+    }
+    for (const auto &[first, second] : exchangePairs) {
+        const float distanceSquared = (nodePositions[first] - nodePositions[second]).lengthSquared();
+        if (distanceSquared > 0.0f && distanceSquared <= nearestSquared * (1.0f + 1.0e-4f)) {
+            latticeEdges.emplace_back(first, second);
+        }
+    }
+
+    auto lower = nodePositions.front();
+    auto upper = lower;
+    for (const auto &position : nodePositions) {
+        for (int axis = 0; axis < 3; ++axis) {
+            lower[axis] = std::min(lower[axis], position[axis]);
+            upper[axis] = std::max(upper[axis], position[axis]);
+        }
+    }
+    const QVector3D extent = upper - lower;
+    const QVector3D center = (upper + lower) * 0.5f;
+    const float scale = 2.0f / (1.0f + std::max({extent.x(), extent.y(), extent.z()}));
+    arrowScale = scale * (std::isfinite(nearestSquared) ? std::sqrt(nearestSquared) : 1.0f);
+    for (auto &position : nodePositions) {
+        position = (position - center) * scale;
+    }
+}
+
+void SpinOpenGLWidget::setFrame(
+    std::span<const Vector3D_Decart::Vector3D_Dec> spinDirections,
     const QVector3D &fieldDirection,
     std::size_t fieldStride)
 {
     vertices.clear();
-    latticeEdges.clear();
     spinVertexCount = 0;
     latticeVertexCount = 0;
     nodeVertexCount = 0;
     coneVertexCount = 0;
     geometryDirty = true;
+    if (spinDirections.empty() || spinDirections.size() != nodePositions.size()) {
+        update();
+        return;
+    }
+
     const QVector3D field = fieldDirection.normalized();
     const bool drawField = !field.isNull();
     fieldStride = std::max(std::size_t{1}, fieldStride);
 
     constexpr int fieldHeadSegments = 3;
     const std::size_t verticesPerNode =
-        2 + 6 + 1 + 6 * coneSegments
+        2 + 1 + 6 * coneSegments
         + (drawField ? 2 + 6 * fieldHeadSegments : 0);
 
-    const auto maxSpins =
-        static_cast<std::size_t>(
-            std::numeric_limits<int>::max()) /
-        (verticesPerNode * sizeof(Vertex));
-
-    if (frame.spinDirections.size() > maxSpins) {
+    const auto maxVertices =
+        static_cast<std::size_t>(std::numeric_limits<int>::max()) / sizeof(Vertex);
+    if (latticeEdges.size() > maxVertices / 2 ||
+        spinDirections.size() > (maxVertices - 2 * latticeEdges.size()) / verticesPerNode) {
         qWarning() << "Too many spins for the OpenGL buffer.";
         update();
         return;
     }
 
-    const auto lx = static_cast<std::size_t>(config.lx);
+    vertices.reserve(spinDirections.size() * verticesPerNode + 2 * latticeEdges.size());
 
-    const auto ly =
-        config.dimension == UrFaust::Dimension::one
-            ? std::size_t{1}
-            : static_cast<std::size_t>(config.ly);
-
-    const auto lz =
-        config.dimension == UrFaust::Dimension::three
-            ? static_cast<std::size_t>(config.lz)
-            : std::size_t{1};
-
-    if (lx == 0 || ly == 0 || lz == 0) {
-        update();
-        return;
-    }
-
-    vertices.reserve(
-        frame.spinDirections.size() * verticesPerNode);
-
-    // Центрируем решётку и приводим её размер
-    // к удобному для отображения масштабу.
-    const float scale =
-        2.0f / static_cast<float>(std::max({lx, ly, lz}));
-
-    const QVector3D center(
-        0.5f * (static_cast<float>(lx) - 1.0f),
-        0.5f * (static_cast<float>(ly) - 1.0f),
-        0.5f * (static_cast<float>(lz) - 1.0f));
-
-    const float arrowLength = 0.75f * scale;
+    const float arrowLength = 0.75f * arrowScale;
     const float headLength = 0.25f * arrowLength;
     const float headWidth = 0.12f * arrowLength;
 
@@ -227,29 +279,14 @@ void SpinOpenGLWidget::setFrame(
                                     : QVector3D(0.0f, 1.0f, 0.0f);
     const QVector3D fieldSide = QVector3D::crossProduct(field, reference).normalized();
     const QVector3D fieldColor(1.0f, 0.68f, 0.12f);
-    const float fieldHeadRadius = 0.16f * scale;
+    const float fieldHeadRadius = 0.16f * arrowScale;
     const float fieldHeadLength = std::sqrt(2.0f) * fieldHeadRadius;
     std::vector<QVector3D> fieldTips;
 
-    const std::size_t yzStride = ly * lz;
-    std::vector<QVector3D> nodePositions;
-    nodePositions.reserve(frame.spinDirections.size());
-    for (std::size_t i = 0;
-         i < frame.spinDirections.size();
-         ++i) {
-        // Порядок узлов: z меняется быстрее y и x.
-        const std::size_t x = i / yzStride;
-        const std::size_t remainder = i % yzStride;
-        const std::size_t y = remainder / lz;
-        const std::size_t z = remainder % lz;
-
-        const QVector3D base =
-            (QVector3D(
-                 static_cast<float>(x),
-                 static_cast<float>(y),
-                 static_cast<float>(z)) - center) * scale;
-        nodePositions.push_back(base);
-        const auto &spin = frame.spinDirections[i];
+    const std::size_t yzStride = latticeLy * latticeLz;
+    for (std::size_t i = 0; i < spinDirections.size(); ++i) {
+        const auto &base = nodePositions[i];
+        const auto &spin = spinDirections[i];
 
         const QVector3D direction = QVector3D(
                                         static_cast<float>(spin[0]),
@@ -269,10 +306,11 @@ void SpinOpenGLWidget::setFrame(
 
         addLine(base, headBase, color);
 
-        if (drawField && x % fieldStride == 0 &&
-            y % fieldStride == 0 && z % fieldStride == 0) {
-            const QVector3D fieldBase = base + 0.24f * scale * fieldSide;
-            const QVector3D fieldTip = fieldBase + 0.65f * scale * field;
+        if (drawField && (i / yzStride / nodesPerCell) % fieldStride == 0 &&
+            (i % yzStride / latticeLz) % fieldStride == 0 &&
+            (i % latticeLz) % fieldStride == 0) {
+            const QVector3D fieldBase = base + 0.24f * arrowScale * fieldSide;
+            const QVector3D fieldTip = fieldBase + 0.65f * arrowScale * field;
             addLine(fieldBase, fieldTip - fieldHeadLength * field, fieldColor);
             fieldTips.push_back(fieldTip);
         }
@@ -281,36 +319,8 @@ void SpinOpenGLWidget::setFrame(
 
     const QVector3D latticeColor(0.30f, 0.38f, 0.46f);
 
-    const auto addGridEdge =
-        [&](std::size_t from, std::size_t to)
-    {
-        if (to < nodePositions.size()) {
-            latticeEdges.emplace_back(from, to);
-            addLine(
-                nodePositions[from],
-                nodePositions[to],
-                latticeColor);
-        }
-    };
-
-    // Соединяем соседние узлы внутри отображаемой решётки.
-    for (std::size_t i = 0; i < nodePositions.size(); ++i) {
-        const std::size_t x = i / yzStride;
-        const std::size_t remainder = i % yzStride;
-        const std::size_t y = remainder / lz;
-        const std::size_t z = remainder % lz;
-
-        if (x + 1 < lx) {
-            addGridEdge(i, i + yzStride);
-        }
-
-        if (y + 1 < ly) {
-            addGridEdge(i, i + lz);
-        }
-
-        if (z + 1 < lz) {
-            addGridEdge(i, i + 1);
-        }
+    for (const auto &[first, second] : latticeEdges) {
+        addLine(nodePositions[first], nodePositions[second], latticeColor);
     }
 
     latticeVertexCount =
@@ -328,7 +338,7 @@ void SpinOpenGLWidget::setFrame(
     const int coneStart = static_cast<int>(vertices.size());
 
     for (std::size_t i = 0; i < nodePositions.size(); ++i) {
-        const auto &spin = frame.spinDirections[i];
+        const auto &spin = spinDirections[i];
 
         const QVector3D direction = QVector3D(
                                         static_cast<float>(spin[0]),
@@ -831,6 +841,11 @@ std::optional<ProjectedPoint> projectPoint(const QMatrix4x4 &transform,
 
 void SpinOpenGLWidget::pickAt(const QPointF &position)
 {
+    if (nodeVertexCount == 0) {
+        emit selectionCleared();
+        return;
+    }
+
     struct Hit {
         std::size_t index;
         qreal distanceSquared;

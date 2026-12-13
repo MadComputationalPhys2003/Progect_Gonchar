@@ -4,6 +4,7 @@
 #include "faust_spin_single_ion_anisotropy_dialog.h"
 #include "faust_spin_g_factor_dialog.h"
 #include "spin_parameters_dialog.h"
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QHeaderView>
 #include <QKeyEvent>
@@ -24,6 +25,7 @@
 
 namespace {
 using FaustSpin::Dimension;
+using FaustSpin::LatticeType;
 
 constexpr std::array dimensions{Dimension::one, Dimension::two, Dimension::three};
 constexpr std::uint64_t minExtent = 2;
@@ -65,7 +67,17 @@ private:
 bool sameLattice(const FaustSpinSim::SimulationConfig &a,
                  const FaustSpinSim::SimulationConfig &b)
 {
-    return a.dimension == b.dimension && a.lx == b.lx && a.ly == b.ly && a.lz == b.lz;
+    if (a.dimension != b.dimension || a.lx != b.lx) {
+        return false;
+    }
+    if (a.dimension == Dimension::one) {
+        return true;
+    }
+    const auto defaultType = a.dimension == Dimension::two
+                                 ? LatticeType::square : LatticeType::simplecube;
+    return a.ly == b.ly &&
+           (a.dimension == Dimension::two || a.lz == b.lz) &&
+           a.latticeType.value_or(defaultType) == b.latticeType.value_or(defaultType);
 }
 } // namespace
 
@@ -81,7 +93,8 @@ FaustSpinParametersDialog::FaustSpinParametersDialog(
           .dimension = config.dimension,
           .singleIonAnisotropy = config.singleIonAnisotropy,
           .anisotropyMode = config.anisotropyMode,
-          .anisotropyDirection = config.anisotropyDirection
+          .anisotropyDirection = config.anisotropyDirection,
+          .latticeType = config.latticeType
       }
     , gFactorConfig_{
           .lx = config.lx,
@@ -89,7 +102,8 @@ FaustSpinParametersDialog::FaustSpinParametersDialog(
           .lz = config.lz,
           .dimension = config.dimension,
           .gFactor = config.gFactor,
-          .zeemanMode = config.zeemanMode
+          .zeemanMode = config.zeemanMode,
+          .latticeType = config.latticeType
       }
     , magneticField_(config.magneticField)
 {
@@ -197,6 +211,14 @@ FaustSpinParametersDialog::FaustSpinParametersDialog(
 
     connect(ui->dimensionComboBox, &QComboBox::currentIndexChanged,
             this, &FaustSpinParametersDialog::updateDimensionControls);
+    updateDimensionControls(ui->dimensionComboBox->currentIndex());
+    if (config.latticeType) {
+        const int typeIndex = ui->comboBoxLatticeType->findData(
+            static_cast<int>(*config.latticeType));
+        if (typeIndex >= 0) {
+            ui->comboBoxLatticeType->setCurrentIndex(typeIndex);
+        }
+    }
 
     connect(ui->setExchangeIntegralButton, &QPushButton::clicked, this, [this] {
         FaustSpinSim::SimulationConfig candidate;
@@ -253,7 +275,7 @@ FaustSpinParametersDialog::FaustSpinParametersDialog(
         readLattice(lattice);
 
         const auto ionCount =
-            static_cast<std::size_t>(lattice.lx * lattice.ly * lattice.lz);
+            static_cast<std::size_t>(lattice.packedLx() * lattice.ly * lattice.lz);
 
         SpinParametersDialog dialog(
             ionCount, spinSettings_.value_or(SpinParametersDialog::Settings{}), this);
@@ -262,7 +284,6 @@ FaustSpinParametersDialog::FaustSpinParametersDialog(
             spinSettings_ = dialog.settings();
         }
     });
-    updateDimensionControls(ui->dimensionComboBox->currentIndex());
 }
 
 FaustSpinParametersDialog::~FaustSpinParametersDialog()
@@ -274,6 +295,26 @@ void FaustSpinParametersDialog::updateDimensionControls(int index)
 {
     sizeEditors[1]->setEnabled(index >= 1);
     sizeEditors[2]->setEnabled(index >= 2);
+
+    auto *types = ui->comboBoxLatticeType;
+    types->clear();
+    const auto dimension = static_cast<Dimension>(ui->dimensionComboBox->currentData().toInt());
+    types->setEnabled(dimension != Dimension::one);
+    switch (dimension) {
+    case Dimension::one:
+        types->addItem(tr("Chain"));
+        break;
+    case Dimension::two:
+        types->addItem(tr("Square"), static_cast<int>(LatticeType::square));
+        types->addItem(tr("Triangular"), static_cast<int>(LatticeType::triangle));
+        types->addItem(tr("Honeycomb"), static_cast<int>(LatticeType::honeycomb));
+        break;
+    case Dimension::three:
+        types->addItem(tr("Simple cubic"), static_cast<int>(LatticeType::simplecube));
+        types->addItem(tr("BCC"), static_cast<int>(LatticeType::BCC));
+        types->addItem(tr("FCC"), static_cast<int>(LatticeType::FCC));
+        break;
+    }
 }
 
 void FaustSpinParametersDialog::applyTo(FaustSpinSim::SimulationConfig &config) const
@@ -338,6 +379,10 @@ void FaustSpinParametersDialog::readLattice(FaustSpinSim::SimulationConfig &conf
     config.lx = static_cast<std::uint64_t>(sizeEditors[0]->value());
     config.ly = index >= 1 ? static_cast<std::uint64_t>(sizeEditors[1]->value()) : 1;
     config.lz = index >= 2 ? static_cast<std::uint64_t>(sizeEditors[2]->value()) : 1;
+    const auto latticeType = ui->comboBoxLatticeType->currentData();
+    config.latticeType = latticeType.isValid()
+                             ? std::optional{static_cast<LatticeType>(latticeType.toInt())}
+                             : std::nullopt;
 }
 
 bool FaustSpinParametersDialog::exchangeFitsLattice(

@@ -506,6 +506,29 @@
     </property>
    </column>
   </widget>
+  <widget class="QComboBox" name="comboBoxLatticeType">
+   <property name="geometry">
+    <rect>
+     <x>110</x>
+     <y>360</y>
+     <width>132</width>
+     <height>26</height>
+    </rect>
+   </property>
+  </widget>
+  <widget class="QLabel" name="label_6">
+   <property name="geometry">
+    <rect>
+     <x>20</x>
+     <y>360</y>
+     <width>81</width>
+     <height>21</height>
+    </rect>
+   </property>
+   <property name="text">
+    <string>Lattice type:</string>
+   </property>
+  </widget>
  </widget>
  <resources/>
  <connections/>

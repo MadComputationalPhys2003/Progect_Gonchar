@@ -26,13 +26,16 @@ constexpr int matrixMode = 1;
 FaustSpin::InitLattice makeLattice(const FaustSpinSim::SimulationConfig &config)
 {
     using FaustSpin::Dimension;
+    using FaustSpin::LatticeType;
     switch (config.dimension) {
     case Dimension::one:
         return {config.lx, 0};
     case Dimension::two:
-        return {config.lx, config.ly, 0, 0};
+        return {config.packedLx(), config.ly, 0, 0,
+                config.latticeType.value_or(LatticeType::square)};
     case Dimension::three:
-        return {config.lx, config.ly, config.lz, 0, 0, 0};
+        return {config.packedLx(), config.ly, config.lz, 0, 0, 0,
+                config.latticeType.value_or(LatticeType::simplecube)};
     }
     throw std::invalid_argument("Unknown lattice dimension");
 }

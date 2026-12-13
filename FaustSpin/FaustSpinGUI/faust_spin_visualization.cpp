@@ -161,9 +161,16 @@ void FaustSpinVisualization::setResult(
     ui->horizontalSliderdensity->setEnabled(
         hasField && ui->checkBoxInduction->isChecked());
     if (hasFrames) {
+        UrFaustSim::SimulationConfig viewConfig;
+        viewConfig.dimension = result.config.dimension;
+        viewConfig.lx = result.config.lx;
+        viewConfig.ly = result.config.ly;
+        viewConfig.lz = result.config.lz;
+        viewConfig.latticeType = result.config.latticeType;
+        ui->spinOpenGLWidget->setLattice(viewConfig, result.exchangePairs);
         updateFrame(lastFrame);
     } else {
-        ui->spinOpenGLWidget->setFrame({}, {});
+        ui->spinOpenGLWidget->setFrame({});
         updateFrameInfo();
     }
 }
@@ -178,23 +185,6 @@ void FaustSpinVisualization::updateFrame(int frameIndex)
     const auto &config = result_->config;
     const auto index = static_cast<std::size_t>(frameIndex);
     const auto &frame = result_->frames[index];
-
-    UrFaustSim::SimulationConfig viewConfig;
-    viewConfig.lx = config.lx;
-    viewConfig.ly = config.ly;
-    viewConfig.lz = config.lz;
-
-    switch (config.dimension) {
-    case FaustSpin::Dimension::one:
-        viewConfig.dimension = UrFaust::Dimension::one;
-        break;
-    case FaustSpin::Dimension::two:
-        viewConfig.dimension = UrFaust::Dimension::two;
-        break;
-    case FaustSpin::Dimension::three:
-        viewConfig.dimension = UrFaust::Dimension::three;
-        break;
-    }
 
     QVector3D fieldDirection;
     if (config.zeemanEnabled && ui->checkBoxInduction->isChecked()) {
@@ -214,8 +204,7 @@ void FaustSpinVisualization::updateFrame(int frameIndex)
         ui->horizontalSliderdensity->value() + 1);
 
     ui->spinOpenGLWidget->setFrame(
-        viewConfig, {frame.sweep, frame.energy, frame.spinDirections},
-        fieldDirection, fieldStride);
+        frame.spinDirections, fieldDirection, fieldStride);
     updateFrameInfo();
 }
 

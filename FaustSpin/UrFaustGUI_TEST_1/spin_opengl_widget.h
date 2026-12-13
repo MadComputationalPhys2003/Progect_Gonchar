@@ -12,6 +12,7 @@
 #include <QMatrix4x4>
 #include <QString>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 #include <QColor>
@@ -29,9 +30,11 @@ public:
     explicit SpinOpenGLWidget(QWidget *parent = nullptr);
     ~SpinOpenGLWidget() override;
 
-    void setFrame(
+    void setLattice(
         const UrFaustSim::SimulationConfig &config,
-        const UrFaustSim::SimulationFrame &frame,
+        std::span<const std::pair<std::size_t, std::size_t>> exchangePairs);
+    void setFrame(
+        std::span<const Vector3D_Decart::Vector3D_Dec> spinDirections,
         const QVector3D &fieldDirection = QVector3D(),
         std::size_t fieldStride = 1);
     void setViewAlongX();
@@ -67,7 +70,12 @@ private:
     };
 
     std::vector<Vertex> vertices;
+    std::vector<QVector3D> nodePositions;
     std::vector<std::pair<std::size_t, std::size_t>> latticeEdges;
+    std::size_t latticeLy = 1;
+    std::size_t latticeLz = 1;
+    std::size_t nodesPerCell = 1;
+    float arrowScale = 1.0f;
     int spinVertexCount = 0;
     int coneVertexCount = 0;
 

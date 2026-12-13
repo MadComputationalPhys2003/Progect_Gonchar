@@ -17,6 +17,8 @@
 #include <QImageWriter>
 #include <QMessageBox>
 #include <QSaveFile>
+#include <algorithm>
+#include <limits>
 SpinVisualizationDialog::SpinVisualizationDialog(QWidget *parent)
     : QDialog(parent)
     , ui(new Ui::SpinVisualizationDialog)
@@ -94,6 +96,7 @@ void SpinVisualizationDialog::setResult(
     const QSignalBlocker sliderBlocker(ui->frameSlider);
 
     if (result.frames.empty()) {
+        ui->spinOpenGLWidget->setFrame({});
         ui->frameSpinBox->setRange(0, 0);
         ui->frameSpinBox->setValue(0);
         ui->frameSpinBox->setEnabled(false);
@@ -108,8 +111,9 @@ void SpinVisualizationDialog::setResult(
         return;
     }
 
-    const int lastFrame =
-        static_cast<int>(result.frames.size() - 1);
+    ui->spinOpenGLWidget->setLattice(result.config, result.exchangePairs);
+    const auto maxIndex = static_cast<std::size_t>(std::numeric_limits<int>::max());
+    const int lastFrame = static_cast<int>(std::min(result.frames.size() - 1, maxIndex));
 
     ui->frameSpinBox->setRange(0, lastFrame);
     ui->frameSpinBox->setValue(lastFrame);
@@ -134,10 +138,7 @@ void SpinVisualizationDialog::updateFrame(int frameIndex)
     const auto &frame =
         simulationResult->frames[
             static_cast<std::size_t>(frameIndex)];
-    ui->spinOpenGLWidget->setFrame(
-        simulationResult->config,
-        frame
-        );
+    ui->spinOpenGLWidget->setFrame(frame.spinDirections);
     ui->frameInfoLabel->setText(
         QStringLiteral("Iteration: %1 | Energy: %2 | Spins: %3")
             .arg(static_cast<qulonglong>(frame.sweep))
