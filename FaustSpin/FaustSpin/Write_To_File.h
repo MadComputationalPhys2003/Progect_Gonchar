@@ -110,6 +110,24 @@ namespace WriteFileUrFaust {
         return output;
     }
 
+    inline const char* lattice_type_name(
+        Dimension dimension, std::optional<LatticeType> latticeType)
+    {
+        if (dimension == Dimension::one) {
+            return "Chain";
+        }
+        switch (latticeType.value_or(dimension == Dimension::two
+                    ? LatticeType::square : LatticeType::simplecube)) {
+        case LatticeType::square:     return "Square";
+        case LatticeType::triangle:   return "Triangular";
+        case LatticeType::honeycomb:  return "Honeycomb";
+        case LatticeType::simplecube: return "Simple cubic";
+        case LatticeType::BCC:        return "BCC";
+        case LatticeType::FCC:        return "FCC";
+        }
+        throw std::invalid_argument("Unknown lattice type");
+    }
+
     inline void write_parameters_txt(
         std::ostream& output,
         UrFaust::Dimension dimension,
@@ -119,11 +137,13 @@ namespace WriteFileUrFaust {
         InitIons::Ions::SpinLengthInit spinLengthMode,
         InitIons::Ions::SpinDirectionInit spinDirectionMode,
         ExchangeIntegral::ExchangeIntegralInit exchangeMode,
-        double epsilon)
+        double epsilon,
+        std::optional<LatticeType> latticeType = std::nullopt)
     {
         output
             << "#dimension: "
             << dimension_name(dimension) << '\n'
+            << "#Lattice type: " << lattice_type_name(dimension, latticeType) << '\n'
 
             << "#Lx,Ly,Lz: "
             << lx << ' ' << ly << ' ' << lz << '\n'
@@ -205,7 +225,8 @@ namespace WriteFileUrFaust {
             config.spinLengthMode,
             config.initialization,
             config.exchangeMode,
-            config.epsilon
+            config.epsilon,
+            config.latticeType
         );
     }
 
@@ -255,25 +276,7 @@ namespace WriteFileUrFaust {
                 config.exchangeIntegral
             );
 
-        const UrFaust::InitLattice lattice = [&config]() {
-            switch (config.dimension) {
-            case UrFaust::Dimension::one:
-                return UrFaust::InitLattice(config.lx, 0);
-
-            case UrFaust::Dimension::two:
-                return UrFaust::InitLattice(
-                    config.lx, config.ly, 0, 0);
-
-            case UrFaust::Dimension::three:
-                return UrFaust::InitLattice(
-                    config.lx, config.ly, config.lz, 0, 0, 0);
-
-            default:
-                throw std::invalid_argument("Unknown dimension");
-            }
-            }();
-
-        const auto& pairs = lattice.getUniquePairs();
+        const auto& pairs = result.exchangePairs;
 
         if (matrices.size() != pairs.size()) {
             throw std::invalid_argument("Exchange matrix count mismatch");
@@ -439,6 +442,8 @@ namespace WriteFileUrFaust {
                 output
                     << "Dimension: "
                     << dimension_name(config.dimension)
+                    << "\\par\n"
+                    << "Lattice type: " << lattice_type_name(config.dimension, config.latticeType)
                     << "\\par\n"
 
                     << "\\[\n"
@@ -676,7 +681,9 @@ namespace WriteFileFaustSpinSimulation {
             const char* end = tex ? "\\par\n" : "\n";
             const char* prefix = format == Format::commented_txt ? "# " : "";
 
-            output << prefix << "Dimension: " << dimension_name(config.dimension) << end;
+            output << prefix << "Dimension: " << dimension_name(config.dimension) << end
+                << prefix << "Lattice type: "
+                << WriteFileUrFaust::lattice_type_name(config.dimension, config.latticeType) << end;
             if (tex) {
                 output << "\\[\n"
                     << "L_x = " << config.lx << ",\\qquad "

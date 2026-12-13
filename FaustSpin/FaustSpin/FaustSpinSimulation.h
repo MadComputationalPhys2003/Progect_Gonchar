@@ -59,6 +59,24 @@ namespace FaustSpinSim {
 
         // When supplied, these directions override initialization, in lattice ion order.
         std::optional<std::vector<Vector3>> initialSpinDirections;
+
+        // lx, ly and lz count conventional cells. In 1D no type is needed.
+        std::optional<LatticeType> latticeType;
+
+        std::uint64_t packedLx() const
+        {
+            std::uint64_t nodesPerCell = 1;
+            if (latticeType == LatticeType::FCC) {
+                nodesPerCell = 4;
+            } else if (latticeType == LatticeType::honeycomb ||
+                       latticeType == LatticeType::BCC) {
+                nodesPerCell = 2;
+            }
+            if (lx == 0 || lx > std::numeric_limits<std::uint64_t>::max() / nodesPerCell) {
+                throw std::invalid_argument("Lx is zero or the lattice is too large");
+            }
+            return lx * nodesPerCell;
+        }
     };
 
     struct SimulationFrame {
@@ -323,20 +341,25 @@ namespace FaustSpinSim {
             case FaustSpin::Dimension::one:
                 config.ly = 1;
                 config.lz = 1;
+                config.latticeType.reset();
                 neighbors = 2;
                 break;
             case FaustSpin::Dimension::two:
                 config.lz = 1;
-                neighbors = 4;
+                config.latticeType = config.latticeType.value_or(LatticeType::square);
+                neighbors = config.latticeType == LatticeType::triangle ? 6 :
+                            config.latticeType == LatticeType::honeycomb ? 3 : 4;
                 break;
             case FaustSpin::Dimension::three:
-                neighbors = 6;
+                config.latticeType = config.latticeType.value_or(LatticeType::simplecube);
+                neighbors = config.latticeType == LatticeType::FCC ? 12 :
+                            config.latticeType == LatticeType::BCC ? 8 : 6;
                 break;
             default:
                 throw std::invalid_argument("Unknown lattice dimension");
             }
             const std::size_t count =
-                checkedProduct(checkedProduct(checkedProduct(1, config.lx), config.ly), config.lz);
+                checkedProduct(checkedProduct(checkedProduct(1, config.packedLx()), config.ly), config.lz);
             checkedProduct(count, neighbors);
             if (config.initialSpinDirections && config.initialSpinDirections->size() != count) {
                 throw std::invalid_argument("Expected one initial spin direction per ion");
@@ -501,7 +524,7 @@ namespace FaustSpinSim {
     public:
         explicit Simulation(SimulationConfig config)
             : config_(validateConfig(std::move(config))),
-            system_(config_.lx, config_.ly, config_.lz, 0, 0, 0,
+            system_(config_.packedLx(), config_.ly, config_.lz, 0, 0, 0,
                 config_.spinLength, config_.exchangeIntegral,
                 config_.singleIonAnisotropy, config_.gFactor,
                 config_.spinLengthMode,
@@ -509,6 +532,7 @@ namespace FaustSpinSim {
                 config_.exchangeMode,
                 config_.anisotropyMode, config_.zeemanMode, config_.magneticField,
                 config_.dimension, config_.epsilon,
+                config_.latticeType.value_or(LatticeType::square),
                 config_.exchangeEnabled, config_.anisotropyEnabled, config_.zeemanEnabled,
                 config_.directionFile, config_.directionSeed, config_.anisotropyDirection),
             anisotropyAxis_(config_.anisotropyDirection.value_or(Vector3{ 0.0, 0.0, 1.0 }))

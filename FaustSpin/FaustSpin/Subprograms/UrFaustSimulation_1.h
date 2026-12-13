@@ -62,6 +62,24 @@ namespace UrFaustSim {
         };
 
         std::size_t texRowsPerPage{ 30 };
+
+        // lx, ly and lz count conventional cells. In 1D no type is needed.
+        std::optional<LatticeType> latticeType;
+
+        std::uint64_t packedLx() const
+        {
+            std::uint64_t nodesPerCell = 1;
+            if (latticeType == LatticeType::FCC) {
+                nodesPerCell = 4;
+            } else if (latticeType == LatticeType::honeycomb ||
+                       latticeType == LatticeType::BCC) {
+                nodesPerCell = 2;
+            }
+            if (lx == 0 || lx > std::numeric_limits<std::uint64_t>::max() / nodesPerCell) {
+                throw std::invalid_argument("Lx is zero or the lattice is too large");
+            }
+            return lx * nodesPerCell;
+        }
     };
 
     struct SimulationFrame {
@@ -82,6 +100,7 @@ namespace UrFaustSim {
         // Äëèíû ôèêñèðîâàíû âî âðåìÿ ðåëàêñàöèè.
         // Ïîýòîìó ñîõðàíÿåì èõ îäèí ðàç íà âåñü ðàñ÷¸ò.
         std::vector<double> spinLengths;
+        std::vector<std::pair<std::size_t, std::size_t>> exchangePairs;
     };
 
     class Simulation {
@@ -110,53 +129,11 @@ namespace UrFaustSim {
             const SimulationConfig& value)
         {
             std::size_t result =
-                checkedProduct(1, value.lx);
+                checkedProduct(1, value.packedLx());
 
             result = checkedProduct(result, value.ly);
 
             return checkedProduct(result, value.lz);
-        }
-
-        static std::size_t neighborCount(
-            UrFaust::Dimension dimension)
-        {
-            switch (dimension) {
-            case UrFaust::Dimension::one:
-                return 2;
-
-            case UrFaust::Dimension::two:
-                return 4;
-
-            case UrFaust::Dimension::three:
-                return 6;
-
-            default:
-                throw std::invalid_argument(
-                    "Unknown lattice dimension"
-                );
-            }
-        }
-
-        static std::size_t uniquePairCount(
-            const SimulationConfig& value)
-        {
-            switch (value.dimension) {
-            case UrFaust::Dimension::one:
-                return UrFaust::InitLattice(value.lx, 0)
-                    .getUniquePairs().size();
-
-            case UrFaust::Dimension::two:
-                return UrFaust::InitLattice(value.lx, value.ly, 0, 0)
-                    .getUniquePairs().size();
-
-            case UrFaust::Dimension::three:
-                return UrFaust::InitLattice(
-                    value.lx, value.ly, value.lz, 0, 0, 0
-                ).getUniquePairs().size();
-
-            default:
-                throw std::invalid_argument("Unknown lattice dimension");
-            }
         }
 
         static void validateLength(double value)
@@ -173,6 +150,7 @@ namespace UrFaustSim {
         {
             // Íåàêòèâíûå ðàçìåðû ðàâíû åäèíèöå.
             // Àêòèâíûå ðàçìåðû >= 2 èñêëþ÷àþò ñâÿçè óçëà ñ ñîáîé.
+            std::size_t neighbors = 0;
             switch (value.dimension) {
             case UrFaust::Dimension::one:
                 if (value.lx < 2) {
@@ -183,6 +161,8 @@ namespace UrFaustSim {
 
                 value.ly = 1;
                 value.lz = 1;
+                value.latticeType.reset();
+                neighbors = 2;
                 break;
 
             case UrFaust::Dimension::two:
@@ -193,6 +173,9 @@ namespace UrFaustSim {
                 }
 
                 value.lz = 1;
+                value.latticeType = value.latticeType.value_or(LatticeType::square);
+                neighbors = value.latticeType == LatticeType::triangle ? 6 :
+                            value.latticeType == LatticeType::honeycomb ? 3 : 4;
                 break;
 
             case UrFaust::Dimension::three:
@@ -203,6 +186,9 @@ namespace UrFaustSim {
                         "Lx, Ly and Lz must be at least 2"
                     );
                 }
+                value.latticeType = value.latticeType.value_or(LatticeType::simplecube);
+                neighbors = value.latticeType == LatticeType::FCC ? 12 :
+                            value.latticeType == LatticeType::BCC ? 8 : 6;
                 break;
 
             default:
@@ -214,7 +200,7 @@ namespace UrFaustSim {
             const std::size_t n = spinCount(value);
 
             // Check neighbor-list size before allocating the lattice.
-            checkedProduct(n, neighborCount(value.dimension));
+            checkedProduct(n, neighbors);
 
             switch (value.spinLengthMode) {
             case InitIons::Ions::SpinLengthInit::constant: {
@@ -278,12 +264,10 @@ namespace UrFaustSim {
                         &value.exchangeIntegral
                     );
 
-                if (matrices == nullptr ||
-                    matrices->size() != uniquePairCount(value)) {
-                    throw std::invalid_argument(
-                        "Matrix exchange requires one matrix per unique ion pair"
-                    );
+                if (matrices == nullptr) {
+                    throw std::invalid_argument("Matrix exchange requires a vector of matrices");
                 }
+                // SpinSystem checks the matrix count against its actual pairs.
 
                 // Ðàçìåð 3x3 è êîíå÷íîñòü ýëåìåíòîâ
                 // ïðîâåðÿåò ñåòòåð ExchangeIntegral.
@@ -375,7 +359,7 @@ namespace UrFaustSim {
             : config(validateConfig(std::move(value))),
             count(spinCount(config)),
             spinSystem(
-                config.lx,
+                config.packedLx(),
                 config.ly,
                 config.lz,
                 0,
@@ -388,6 +372,7 @@ namespace UrFaustSim {
                 config.exchangeMode,
                 config.dimension,
                 config.epsilon,
+                config.latticeType.value_or(LatticeType::square),
                 config.directionFile,
                 config.directionSeed
             )
@@ -444,6 +429,7 @@ namespace UrFaustSim {
             SimulationResult result;
             result.config = config;
             result.spinLengths = getSpinLengths();
+            result.exchangePairs = spinSystem.getLattice().getUniquePairs();
 
             double previousEnergy = getEnergy();
 

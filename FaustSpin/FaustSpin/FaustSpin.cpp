@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 
 namespace {
@@ -40,10 +41,12 @@ namespace {
     }
 
     void runExample(FaustSpin::Dimension dimension, std::uint64_t lx,
-        std::uint64_t ly, std::uint64_t lz, const fs::path& templatePath)
+        std::uint64_t ly, std::uint64_t lz, const fs::path& templatePath,
+        std::optional<LatticeType> latticeType = std::nullopt)
     {
         FaustSpinSim::SimulationConfig config;
         config.dimension = dimension;
+        config.latticeType = latticeType;
         config.lx = lx;
         config.ly = ly;
         config.lz = lz;
@@ -73,6 +76,8 @@ namespace {
 
         std::cout << '\n'
             << "FaustSpin " << name << '\n'
+            << "Lattice type:   "
+            << WriteFileUrFaust::lattice_type_name(result.config.dimension, result.config.latticeType) << '\n'
             << "Lattice:        " << lx << " x " << ly << " x " << lz << '\n'
             << "Spins:          " << result.spinIndices.size() << '\n'
             << "Energy (meV):   " << result.frames.front().energy
@@ -103,8 +108,8 @@ int main(int argc, char* argv[])
 
         std::cout << std::setprecision(12);
         runExample(FaustSpin::Dimension::one, 8, 1, 1, templatePath);
-        runExample(FaustSpin::Dimension::two, 5, 5, 1, templatePath);
-        runExample(FaustSpin::Dimension::three, 4, 4, 4, templatePath);
+        runExample(FaustSpin::Dimension::two, 5, 5, 1, templatePath, LatticeType::square);
+        runExample(FaustSpin::Dimension::three, 4, 4, 4, templatePath, LatticeType::simplecube);
     }
     catch (const std::exception& error) {
         std::cerr << "FaustSpin failed: " << error.what() << '\n';

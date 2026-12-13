@@ -1,12 +1,14 @@
 #pragma once
 
 #include "UrFaustSimulation_1.h"
+#include "../Write_To_File.h"
 
 #include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 
 namespace UrFaustProgram {
@@ -35,11 +37,13 @@ namespace UrFaustProgram {
         std::uint64_t ly,
         std::uint64_t lz,
         const std::filesystem::path& outputRoot,
-        const std::filesystem::path& templatePath)
+        const std::filesystem::path& templatePath,
+        std::optional<LatticeType> latticeType = std::nullopt)
     {
         UrFaustSim::SimulationConfig config;
 
         config.dimension = dimension;
+        config.latticeType = latticeType;
         config.lx = lx;
         config.ly = ly;
         config.lz = lz;
@@ -67,6 +71,10 @@ namespace UrFaustProgram {
         const UrFaustSim::SimulationResult result =
             simulation.run();
 
+        WriteFileUrFaust::write_all_txt(result, config.outputDirectory);
+        WriteFileUrFaust::write_result_tex(result, config.texTemplatePath,
+            config.outputDirectory / "UrFaustResult.tex", config.texRowsPerPage);
+
         const auto& first = result.frames.front();
         const auto& last = result.frames.back();
 
@@ -74,6 +82,8 @@ namespace UrFaustProgram {
             << std::setprecision(12)
             << "\n" << dimensionName(dimension)
             << " simulation\n"
+            << "Lattice type:   "
+            << WriteFileUrFaust::lattice_type_name(result.config.dimension, result.config.latticeType) << '\n'
             << "Lattice:        " << result.config.lx;
 
         if (dimension != UrFaust::Dimension::one) {
@@ -130,14 +140,14 @@ namespace UrFaustProgram {
                 UrFaust::Dimension::two,
                 5, 5, 1,
                 outputRoot,
-                templatePath
+                templatePath, LatticeType::square
             );
 
             runExample(
                 UrFaust::Dimension::three,
                 4, 4, 4,
                 outputRoot,
-                templatePath
+                templatePath, LatticeType::simplecube
             );
 
             return 0;
