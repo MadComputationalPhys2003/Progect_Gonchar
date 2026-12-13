@@ -305,7 +305,7 @@ namespace UrFaust {
 		InitLattice getLattice()const {
 			return il;
 		}
-		InitIons::Ions getIons() const {
+		InitIons::Ions& getIons(){
 			return ions;
 		}
 		ExchangeIntegral getExchangeIntegral() const {
@@ -372,7 +372,7 @@ namespace UrFaust {
 	inline void Iterative_minimization_step(SpinSystem& sps)
 	{
 		const auto& il = sps.getLattice();
-		auto ions = sps.getIons();
+		auto& ions = sps.getIons();
 		const auto& exchangeIntegral = sps.getExchangeIntegral();
 		const auto& EII = sps.getExchangeIntegralInit();
 		const auto& indices = il.getNeighborIndices();

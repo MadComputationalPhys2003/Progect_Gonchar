@@ -12,3 +12,12 @@ enum class LatticeType {
 	BCC,
 	FCC
 };
+namespace FaustSpin {
+	using ::Dimension;
+	using ::LatticeType;
+}
+
+namespace UrFaust {
+	using ::Dimension;
+	using ::LatticeType;
+}
