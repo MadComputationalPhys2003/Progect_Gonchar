@@ -16,19 +16,7 @@
 #include <vector>
 //constexpr double mu_Bor = 9.2740100783e-24;  // Bohr magneton J/T
 namespace FaustSpin {
-	enum class Dimension {
-		one,
-		two,
-		three
-	};
-	enum class LatticeType {
-		square,
-		triangle,
-		honeycomb,
-		simplecube,
-		BCC,
-		FCC
-	};
+	
 	namespace Selectors {
 		inline std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)> select_setters2D(LatticeType LT) {
 			if (LT == LatticeType::square) {
@@ -301,13 +289,13 @@ namespace FaustSpin {
 			Vector3D_Decart::Vector3D_Dec b,
 			Dimension d,
 			double ee,
+			LatticeType lt,
 			bool ex = true,
 			bool ia = false,
 			bool zee = false,
 			std::string df = " ",
 			std::optional<int> directionSeed = std::nullopt,
-			std::optional<Vector3D_Decart::Vector3D_Dec> ad=Vector3D_Decart::Vector3D_Dec(0.0,0.0,1),
-			LatticeType lt
+			std::optional<Vector3D_Decart::Vector3D_Dec> ad=Vector3D_Decart::Vector3D_Dec(0.0,0.0,1)
 		)
 			: il(makeInitLattice(d, lx, ly, lz, x0, y0, z0,lt))
 			, ions(makeInitIons(

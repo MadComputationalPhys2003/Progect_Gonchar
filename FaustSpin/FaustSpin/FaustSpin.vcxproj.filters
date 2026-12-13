@@ -110,5 +110,8 @@
     <ClInclude Include="Lattice\Neighbor_Data.h">
       <Filter>Файлы заголовков</Filter>
     </ClInclude>
+    <ClInclude Include="Lattice\LatticeTypeAndDimension.h">
+      <Filter>Файлы заголовков</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

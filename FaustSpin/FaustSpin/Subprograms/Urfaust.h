@@ -15,27 +15,85 @@
 constexpr const double pi = std::numbers::pi;
 //using std::numbers::pi;
 namespace UrFaust {
-	enum class Dimension {
-		one,
-		two,
-		three
-	};
-	struct NeighborInit{
+	namespace Selectors {
+		inline std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)> select_setters2D(LatticeType LT) {
+			if (LT == LatticeType::square) {
+				return Lattice2D_Setters::set_square_cell;
+			}
+			else if (LT == LatticeType::triangle) {
+				return Lattice2D_Setters::set_triangle_cell;
+			}
+			else if (LT == LatticeType::honeycomb) {
+				return Lattice2D_Setters::set_honeycomb_cell;
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		}
+		inline NeighborData select_neighbors2D(LatticeType LT, const Lattice2D::Lattice2D_Data& lattice) {
+			if (LT == LatticeType::square) {
+				return Neighbors2DCube::get_neighbors_periodic_BC_2D_Cube(lattice);
+			}
+			else if (LT == LatticeType::triangle) {
+				return Neighbors2DTriangle::get_neighbors_periodic_BC_2D_triangle(lattice);
+			}
+			else if (LT == LatticeType::honeycomb) {
+				return Neighbors2D_Honeycomb::get_neighbors_periodic_BC_2D_honeycomb(lattice);
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		}
+		inline std::function<Cell3D(const Lattice3D::Lattice3D_Data&, double, double, double)> select_setters3D(LatticeType LT) {
+			if (LT == LatticeType::simplecube) {
+				return Lattice3D_Setters::set_cube_cell;
+			}
+			else if (LT == LatticeType::BCC) {
+				return Lattice3D_Setters::set_BCC_cell;
+			}
+			else if (LT == LatticeType::FCC) {
+				return Lattice3D_Setters::set_FCC_cell;
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		}
+		inline NeighborData select_neighbors3D(LatticeType LT, const Lattice3D::Lattice3D_Data& lattice) {
+			if (LT == LatticeType::simplecube) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_Cube(lattice);
+			}
+			else if (LT == LatticeType::BCC) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_BCC(lattice);
+			}
+			else if (LT == LatticeType::FCC) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_FCC(lattice);
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		};
+	}
+	struct NeighborInit {
 	private:
 		Dimension dim;
-		Neighbors1D::NeighborData ND1D;
-        Neighbors2DCube::NeighborData ND2D;
-        Neighbors3DCube::NeighborData ND3D;
+		LatticeType lt;
+		NeighborData ND1D;
+		NeighborData ND2D;
+		NeighborData ND3D;
+
 	public:
-		NeighborInit(const Lattice1D::Lattice1D_Data& lattice):
+		NeighborInit(const Lattice1D::Lattice1D_Data& lattice) :
 			dim(Dimension::one), ND1D(Neighbors1D::get_neighbors_periodic_BC_1D(lattice))
-		{}
-		NeighborInit(const Lattice2D::Lattice2D_Data& lattice ) :
-            dim(Dimension::two), ND2D(Neighbors2DCube::get_neighbors_periodic_BC_2D_Cube(lattice))
-		{}
-		NeighborInit(const Lattice3D::Lattice3D_Data& lattice):
-            dim(Dimension::three), ND3D(Neighbors3DCube::get_neighbors_periodic_BC_3D_Cube(lattice))
-		{}
+		{
+		}
+		NeighborInit(LatticeType lltt, const Lattice2D::Lattice2D_Data& lattice) :
+			dim(Dimension::two), ND2D(Selectors::select_neighbors2D(lltt, lattice))
+		{
+		}
+		NeighborInit(LatticeType lltt, const Lattice3D::Lattice3D_Data& lattice) :
+			dim(Dimension::three), ND3D(Selectors::select_neighbors3D(lltt, lattice))
+		{
+		}
 		const std::vector<uint64_t>& getIndices() const {
 			if (dim == Dimension::one) {
 				return ND1D.indices;
@@ -91,7 +149,7 @@ namespace UrFaust {
 			throw std::logic_error("Unknown dimension");
 		}
 	};
-	struct InitLattice{//попробовать с помощью интерфейса
+	struct InitLattice {//попробовать с помощью интерфейса
 	private:
 		Dimension dim;
 		Lattice1D::Lattice1D_Data lattice1D;
@@ -99,32 +157,32 @@ namespace UrFaust {
 		Lattice3D::Lattice3D_Data lattice3D;
 		NeighborInit neighbors;
 	public:
-		InitLattice(uint64_t lx,uint64_t x_0) :
+		InitLattice(uint64_t lx, uint64_t x_0) :
 			dim(Dimension::one),
-			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(lx,x_0),Lattice1D_Setters::set_chain_cell)),
-			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(1,1,1,1),Lattice2D_Setters::set_square_cell)),
-			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1,1,1,1,1,1),Lattice3D_Setters::set_cube_cell)),
+			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(lx, x_0), Lattice1D_Setters::set_chain_cell)),
+			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(1, 1, 1, 1), Lattice2D_Setters::set_square_cell)),
+			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1, 1, 1, 1, 1, 1), Lattice3D_Setters::set_cube_cell)),
 			neighbors(lattice1D)
-		{ 	
-		}
-		InitLattice(uint64_t lx, uint64_t ly, uint64_t x_0, uint64_t y_0) :
-			dim(Dimension::two),
-			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
-			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(lx, ly, x_0, y_0), Lattice2D_Setters::set_square_cell)),
-			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1, 1, 1, 1,1,1), Lattice3D_Setters::set_cube_cell)),
-			neighbors(lattice2D)
 		{
 		}
-		InitLattice(uint64_t lx, uint64_t ly,uint64_t lz, uint64_t x_0, uint64_t y_0,uint64_t z_0) :
+		InitLattice(uint64_t lx, uint64_t ly, uint64_t x_0, uint64_t y_0, LatticeType lt) :
+			dim(Dimension::two),
+			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
+			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(lx, ly, x_0, y_0), Selectors::select_setters2D(lt))),
+			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1, 1, 1, 1, 1, 1), Lattice3D_Setters::set_cube_cell)),
+			neighbors(lt, lattice2D)
+		{
+		}
+		InitLattice(uint64_t lx, uint64_t ly, uint64_t lz, uint64_t x_0, uint64_t y_0, uint64_t z_0, LatticeType lt) :
 			dim(Dimension::three),
 			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
 			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(1, 1, 1, 1), Lattice2D_Setters::set_square_cell)),
-			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(lx, ly, lz, x_0,y_0,z_0), Lattice3D_Setters::set_cube_cell)),
-			neighbors(lattice3D)
+			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(lx, ly, lz, x_0, y_0, z_0), Selectors::select_setters3D(lt))),
+			neighbors(lt, lattice3D)
 		{
 		}
 	public:
-		const Lattice1D::Lattice1D_Data& get_lattice1D( ) const {
+		const Lattice1D::Lattice1D_Data& get_lattice1D() const {
 			if (dim != Dimension::one) {
 				throw std::invalid_argument("Wrong dimension!");
 			}
@@ -136,7 +194,7 @@ namespace UrFaust {
 			}
 			return lattice2D;
 		}
-		const Lattice3D::Lattice3D_Data& get_lattice3D() const{
+		const Lattice3D::Lattice3D_Data& get_lattice3D() const {
 			if (dim != Dimension::three) {
 				throw std::invalid_argument("Wrong dimension!");
 			}
@@ -181,15 +239,15 @@ namespace UrFaust {
 		ExchangeIntegral::ExchangeIntegralInit EII;
 		double eps;
 		static InitLattice makeInitLattice(Dimension dim, uint64_t lx, uint64_t ly, uint64_t lz,
-			uint64_t x0, uint64_t y0, uint64_t z0) {
+			uint64_t x0, uint64_t y0, uint64_t z0,LatticeType lt) {
 			if (dim == Dimension::one) {
 				return InitLattice(lx, x0);
 			}
 			if (dim == Dimension::two) {
-				return InitLattice(lx,ly,x0,y0);
+				return InitLattice(lx,ly,x0,y0,lt);
 			}
 			if (dim == Dimension::three) {
-				return InitLattice(lx,ly,lz,x0,y0,z0);
+				return InitLattice(lx,ly,lz,x0,y0,z0,lt);
 			}
 			throw std::logic_error("Unknown dimension");
 		}
@@ -213,9 +271,10 @@ namespace UrFaust {
 			ExchangeIntegral::ExchangeIntegralInit eii,
 			Dimension d,
 			double ee,
+			LatticeType lt,
 			std::string df = " ",
 			std::optional<int> directionSeed = std::nullopt)
-			: il(makeInitLattice(d, lx, ly, lz, x0, y0, z0))
+			: il(makeInitLattice(d, lx, ly, lz, x0, y0, z0,lt))
 			, ions(makeInitIons(
 				il.getN(), sli, sdi, df, directionSeed))
 			,exchangeIntegral(il.getUniquePairs().size(), eii)
