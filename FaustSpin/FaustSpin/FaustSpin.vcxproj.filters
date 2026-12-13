@@ -107,5 +107,8 @@
     <ClInclude Include="Lattice\2D\Neighbors_2D_Honeycomb.h">
       <Filter>Файлы заголовков</Filter>
     </ClInclude>
+    <ClInclude Include="Lattice\Neighbor_Data.h">
+      <Filter>Файлы заголовков</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

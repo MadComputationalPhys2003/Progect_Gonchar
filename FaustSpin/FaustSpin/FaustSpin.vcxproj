@@ -151,6 +151,7 @@
     <ClInclude Include="Lattice\2D\Neighbors_2D_Honeycomb.h" />
     <ClInclude Include="Lattice\2D\Neighbors_2D_Triangle.h" />
     <ClInclude Include="Lattice\3D\Latice3D.h" />
+    <ClInclude Include="Lattice\Neighbor_Data.h" />
     <ClInclude Include="Lattice\Pair_Indeces_Fill.h" />
     <ClInclude Include="Lattice_Headers.h" />
     <ClInclude Include="Neighbor_Headers.h" />

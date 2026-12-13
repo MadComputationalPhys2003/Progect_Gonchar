@@ -26,15 +26,18 @@ namespace FaustSpin {
 		triangle,
 		honeycomb,
 		simplecube,
+		Cube,
 		BCC,
 		FCC
 	};
 	struct NeighborInit {
 	private:
 		Dimension dim;
+		LatticeType lt;
 		Neighbors1D::NeighborData ND1D;
 		Neighbors2DCube::NeighborData ND2D;
 		Neighbors3DCube::NeighborData ND3D;
+
 	public:
 		NeighborInit(const Lattice1D::Lattice1D_Data& lattice) :
 			dim(Dimension::one), ND1D(Neighbors1D::get_neighbors_periodic_BC_1D(lattice))

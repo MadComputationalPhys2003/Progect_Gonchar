@@ -143,4 +143,5 @@ namespace Lattice3D_Setters {
 			y0 + y + shift[1],
 			z0 + z + shift[2]);
 	}
+
 }

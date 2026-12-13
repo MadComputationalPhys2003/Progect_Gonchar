@@ -1,18 +1,13 @@
 #pragma once
 #include "Neighbors_2D_Cube.h"
 #include "../Pair_Indeces_Fill.h"
+#include"../Neighbor_Data.h"
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 
 namespace Neighbors2DTriangle
 {
-	struct NeighborData {
-		std::vector<uint64_t> indices;
-		std::uint8_t count{};
-		std::vector<std::pair<std::size_t, std::size_t>> unique_pairs;
-		std::vector<std::size_t> matrixIndexBySlot;
-	};
 	inline NeighborData get_neighbors_periodic_BC_2D_triangle(
 		const Lattice2D::Lattice2D_Data& ld)
 	{
