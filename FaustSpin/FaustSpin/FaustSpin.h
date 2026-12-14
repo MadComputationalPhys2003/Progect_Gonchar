@@ -160,6 +160,7 @@ namespace FaustSpin {
 		Lattice3D::Lattice3D_Data lattice3D;
 		NeighborInit neighbors;
 	public:
+		//Igne Natura Renovatur Integra
 		InitLattice(uint64_t lx, uint64_t x_0) :
 			dim(Dimension::one),
 			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(lx, x_0), Lattice1D_Setters::set_chain_cell)),
@@ -275,6 +276,7 @@ namespace FaustSpin {
 		bool Zeeman;
 		double mu_B = 0.057883817982; //ь§Т / вы (meV/T)
 		std::optional<Vector3D_Decart::Vector3D_Dec> anisotropy_direction;
+		//Iesus Noster Redemptor In aeternum
 		FaustSpinSystemInit(
 			const uint64_t lx, const uint64_t ly, const uint64_t lz,
 			const uint64_t x0, const uint64_t y0, const uint64_t z0,
