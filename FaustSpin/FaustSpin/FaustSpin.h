@@ -18,6 +18,7 @@
 namespace FaustSpin {
 	
 	namespace Selectors {
+		//In Nomine Regis Iesu
 		inline std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)> select_setters2D(LatticeType LT) {
 			if (LT == LatticeType::square) {
 				return Lattice2D_Setters::set_square_cell;
