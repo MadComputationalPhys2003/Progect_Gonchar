@@ -10,6 +10,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -17,7 +18,9 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -29,7 +32,6 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QThread>
-#include <QToolButton>
 #include <QVariant>
 #include <QVBoxLayout>
 
@@ -313,19 +315,17 @@ MainWindow::MainWindow(QWidget *parent)
     ui->FaustPushButtom->setEnabled(true);
 
     auto *fileMenu = menuBar()->addMenu(tr("&File"));
-    saveFaustSpinTxtAction_ = fileMenu->addAction(tr("Save TXT..."));
+    saveFaustSpinTxtAction_ = fileMenu->addAction(tr("Save File..."));
     saveFaustSpinTxtAction_->setEnabled(false);
     connect(saveFaustSpinTxtAction_, &QAction::triggered,
             this, &MainWindow::saveFaustSpinTxt);
 
     connect(ui->FaustPushButtom, &QPushButton::clicked, this, [this] {
         FaustSpinParametersDialog dialog(faustSpinConfig, this);
-        if (auto *fileButton = dialog.findChild<QToolButton *>("fileToolButton")) {
-            auto *menu = new QMenu(fileButton);
-            menu->addAction(saveFaustSpinTxtAction_);
-            fileButton->setMenu(menu);
-            fileButton->setPopupMode(QToolButton::InstantPopup);
-        }
+        auto *dialogMenuBar = new QMenuBar(&dialog);
+        dialogMenuBar->setNativeMenuBar(false);
+        dialog.layout()->setMenuBar(dialogMenuBar);
+        dialogMenuBar->addMenu(tr("&File"))->addAction(saveFaustSpinTxtAction_);
 
         auto *calculate = dialog.findChild<QPushButton *>("CalculatepushButton");
         calculate->setAutoDefault(false);
@@ -503,16 +503,42 @@ void MainWindow::saveFaustSpinTxt()
         return;
     }
 
+    auto *dialogParent = QApplication::activeModalWidget();
+    if (!dialogParent) {
+        dialogParent = this;
+    }
+
     const QString parentDirectory = QFileDialog::getExistingDirectory(
-        this, tr("Choose folder for FaustSpin results"));
+        dialogParent, tr("Choose parent folder for FaustSpin results"));
     if (parentDirectory.isEmpty()) {
         return;
     }
 
-    QTemporaryDir directory(
-        QDir(parentDirectory).filePath(QStringLiteral("FaustSpin_XXXXXX")));
+    bool accepted = false;
+    const QString folderName = QInputDialog::getText(
+                                   dialogParent, tr("Save File"), tr("Results folder name:"), QLineEdit::Normal,
+                                   QStringLiteral("FaustSpin"), &accepted).trimmed();
+    if (!accepted) {
+        return;
+    }
+    if (folderName.isEmpty() || folderName.endsWith(u'.') || folderName.contains(u'/') ||
+        folderName.contains(u'\\') || folderName.contains(u':')) {
+        QMessageBox::warning(dialogParent, tr("Invalid folder name"),
+                             tr("Enter a folder name without a path or a trailing period."));
+        return;
+    }
+
+    QDir destination(parentDirectory);
+    const QString savePath = destination.filePath(folderName);
+    if (QFileInfo::exists(savePath)) {
+        QMessageBox::warning(dialogParent, tr("Name already in use"),
+                             tr("Choose a different name for the results folder."));
+        return;
+    }
+
+    QTemporaryDir directory(destination.filePath(QStringLiteral(".FaustSpin_XXXXXX")));
     if (!directory.isValid()) {
-        QMessageBox::critical(this, tr("TXT export error"), directory.errorString());
+        QMessageBox::critical(dialogParent, tr("TXT export error"), directory.errorString());
         return;
     }
 
@@ -522,12 +548,18 @@ void MainWindow::saveFaustSpinTxt()
             *faustSpinResult_, QFileInfo(directory.path()).filesystemFilePath(),
             frames.ionMoments, frames.totalMoment, frames.angles);
     } catch (const std::exception &error) {
-        QMessageBox::critical(this, tr("TXT export error"), QString::fromUtf8(error.what()));
+        QMessageBox::critical(dialogParent, tr("TXT export error"), QString::fromUtf8(error.what()));
         return;
     }
 
+    if (!destination.rename(QFileInfo(directory.path()).fileName(), folderName)) {
+        QMessageBox::critical(dialogParent, tr("TXT export error"),
+                              tr("Could not save the results to:\n%1")
+                                  .arg(QDir::toNativeSeparators(savePath)));
+        return;
+    }
     directory.setAutoRemove(false);
 
-    QMessageBox::information(this, tr("Saved"),
-                             tr("Files saved to:\n%1").arg(directory.path()));
+    QMessageBox::information(dialogParent, tr("Saved"),
+                             tr("Files saved to:\n%1").arg(QDir::toNativeSeparators(savePath)));
 }

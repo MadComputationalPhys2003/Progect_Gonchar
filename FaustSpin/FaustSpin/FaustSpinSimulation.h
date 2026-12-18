@@ -3,7 +3,6 @@
 #include "FaustSpin.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -68,8 +67,9 @@ namespace FaustSpinSim {
             std::uint64_t nodesPerCell = 1;
             if (latticeType == LatticeType::FCC) {
                 nodesPerCell = 4;
-            } else if (latticeType == LatticeType::honeycomb ||
-                       latticeType == LatticeType::BCC) {
+            }
+            else if (latticeType == LatticeType::honeycomb ||
+                latticeType == LatticeType::BCC) {
                 nodesPerCell = 2;
             }
             if (lx == 0 || lx > std::numeric_limits<std::uint64_t>::max() / nodesPerCell) {
@@ -104,216 +104,9 @@ namespace FaustSpinSim {
 
     namespace detail {
 
-        using Components = std::array<double, 3>;
-        using Matrix3 = std::array<Components, 3>;
-        using Vector3D_Decart::scalar_product;
-
-        struct AnisotropySpectrum {
-            double scale{};
-            Components gaps{};
-            std::array<Vector3, 3> axes{
-                Vector3{1.0, 0.0, 0.0},
-                Vector3{0.0, 1.0, 0.0},
-                Vector3{0.0, 0.0, 1.0}
-            };
-        };
-
-        inline double length(const Components& values)
-        {
-            return std::hypot(values[0], values[1], values[2]);
-        }
-
         inline bool finite(const Vector3& value)
         {
             return std::isfinite(value[0]) && std::isfinite(value[1]) && std::isfinite(value[2]);
-        }
-
-        inline double maxAbs(const Matrix3& matrix)
-        {
-            double largest = 0.0;
-            for (const auto& row : matrix) {
-                for (const double element : row) {
-                    largest = std::max(largest, std::abs(element));
-                }
-            }
-            return largest;
-        }
-
-        inline AnisotropySpectrum diagonalize(Matrix3 matrix)
-        {
-            AnisotropySpectrum spectrum;
-            spectrum.scale = maxAbs(matrix);
-            if (spectrum.scale == 0.0) {
-                return spectrum;
-            }
-
-            for (auto& row : matrix) {
-                for (auto& element : row) {
-                    element /= spectrum.scale;
-                }
-            }
-            // A multiple of the identity adds the same energy for all spin directions.
-            const double shift = matrix[0][0];
-            for (std::size_t i = 0; i < 3; ++i) {
-                matrix[i][i] -= shift;
-            }
-
-            const double tolerance = 8.0 * std::numeric_limits<double>::epsilon() * maxAbs(matrix);
-            // Jacobi rotations accumulate the eigenvectors in the columns of the basis.
-            for (std::size_t rotation = 0; rotation < 32; ++rotation) {
-                std::size_t p = 0;
-                std::size_t q = 1;
-                for (std::size_t i = 0; i < 3; ++i) {
-                    for (std::size_t j = i + 1; j < 3; ++j) {
-                        if (std::abs(matrix[i][j]) > std::abs(matrix[p][q])) {
-                            p = i;
-                            q = j;
-                        }
-                    }
-                }
-                const double offDiagonal = matrix[p][q];
-                if (std::abs(offDiagonal) <= tolerance) {
-                    break;
-                }
-
-                const double tau = (matrix[q][q] - matrix[p][p]) / (2.0 * offDiagonal);
-                const double tangent = std::copysign(1.0, tau) / (std::abs(tau) + std::hypot(1.0, tau));
-                const double cosine = 1.0 / std::hypot(1.0, tangent);
-                const double sine = tangent * cosine;
-
-                matrix[p][p] -= tangent * offDiagonal;
-                matrix[q][q] += tangent * offDiagonal;
-                matrix[p][q] = matrix[q][p] = 0.0;
-                for (std::size_t k = 0; k < 3; ++k) {
-                    if (k != p && k != q) {
-                        const double first = matrix[k][p];
-                        const double second = matrix[k][q];
-                        matrix[k][p] = matrix[p][k] = cosine * first - sine * second;
-                        matrix[k][q] = matrix[q][k] = sine * first + cosine * second;
-                    }
-                }
-
-                const auto firstAxis = spectrum.axes[p];
-                const auto secondAxis = spectrum.axes[q];
-                spectrum.axes[p] = cosine * firstAxis - sine * secondAxis;
-                spectrum.axes[q] = sine * firstAxis + cosine * secondAxis;
-            }
-
-            const double smallest = std::min({ matrix[0][0], matrix[1][1], matrix[2][2] });
-            for (std::size_t i = 0; i < 3; ++i) {
-                const double gap = matrix[i][i] - smallest;
-                spectrum.gaps[i] = gap <= 4.0 * tolerance ? 0.0 : gap;
-            }
-            return spectrum;
-        }
-
-        inline Components coordinatesAtShift(const Components& gaps, const Components& drive, double shift)
-        {
-            return { drive[0] / (gaps[0] + shift),
-                    drive[1] / (gaps[1] + shift),
-                    drive[2] / (gaps[2] + shift) };
-        }
-
-        // Solve (A + lambda I)n = d, |n| = 1, with A + lambda I positive semidefinite.
-        // Hager, Minimizing a Quadratic Over a Sphere (2001), section 2.
-        inline Components minimizeOnSphere(const Components& gaps, const Components& drive,
-            const Components& current)
-        {
-            Components minimumSpaceDrive{};
-            Components minimumSpaceCurrent{};
-            Components otherComponents{};
-            for (std::size_t i = 0; i < 3; ++i) {
-                if (gaps[i] == 0.0) {
-                    minimumSpaceDrive[i] = drive[i];
-                    minimumSpaceCurrent[i] = current[i];
-                }
-                else {
-                    otherComponents[i] = drive[i] / gaps[i];
-                }
-            }
-
-            double lower = length(minimumSpaceDrive);
-            const double otherLength = length(otherComponents);
-            if (lower == 0.0 && otherLength <= 1.0) {
-                // With zero shift, fill the remaining length in the smallest
-                // eigenspace, preferring the direction closest to the current one.
-                const double radius = std::sqrt((1.0 - otherLength) * (1.0 + otherLength));
-                const double projectedLength = length(minimumSpaceCurrent);
-                if (projectedLength > 0.0) {
-                    for (std::size_t i = 0; i < 3; ++i) {
-                        otherComponents[i] += radius * (minimumSpaceCurrent[i] / projectedLength);
-                    }
-                }
-                else {
-                    const auto index = std::find(gaps.begin(), gaps.end(), 0.0) - gaps.begin();
-                    otherComponents[static_cast<std::size_t>(index)] = radius;
-                }
-                return otherComponents;
-            }
-
-            double upper = length(drive);
-            if (otherLength < 1.0) {
-                const double radius = std::sqrt((1.0 - otherLength) * (1.0 + otherLength));
-                upper = std::min(upper, lower / radius);
-            }
-            for (std::size_t iteration = 0; iteration < 80; ++iteration) {
-                const double middle = lower > 0.0 && lower < upper / 16.0
-                    ? std::sqrt(lower) * std::sqrt(upper)
-                    : lower + (upper - lower) / 2.0;
-                if (middle == lower || middle == upper) {
-                    break;
-                }
-                if (length(coordinatesAtShift(gaps, drive, middle)) > 1.0) {
-                    lower = middle;
-                }
-                else {
-                    upper = middle;
-                }
-            }
-            return coordinatesAtShift(gaps, drive, upper);
-        }
-
-        inline Vector3 minimizeDirection(const Vector3& current, double spinLength, const Vector3& field,
-            const AnisotropySpectrum* spectrum)
-        {
-            if (!finite(field)) {
-                throw std::runtime_error("Local linear field must be finite");
-            }
-            const double fieldScale = std::max({ std::abs(field[0]), std::abs(field[1]), std::abs(field[2]) });
-            if (spectrum == nullptr || spectrum->gaps == Components{}) {
-                if (fieldScale == 0.0) {
-                    return current;
-                }
-                return Vector3D_Decart::normalize(
-                    Vector3{ field[0] / fieldScale, field[1] / fieldScale, field[2] / fieldScale });
-            }
-
-            // Divide the local energy by the spin length and rescale its coefficients.
-            const double quadraticScale = spinLength * spectrum->scale;
-            const double scale = std::max(fieldScale, quadraticScale);
-            if (!std::isfinite(scale)) {
-                throw std::runtime_error("Local anisotropy scale must be finite");
-            }
-            if (scale == 0.0) {
-                return current;
-            }
-            const Vector3 halfField{ 0.5 * (field[0] / scale),
-                                    0.5 * (field[1] / scale),
-                                    0.5 * (field[2] / scale) };
-            Components gaps{};
-            Components drive{};
-            Components direction{};
-            for (std::size_t i = 0; i < 3; ++i) {
-                gaps[i] = (quadraticScale / scale) * spectrum->gaps[i];
-                drive[i] = scalar_product(halfField, spectrum->axes[i]);
-                direction[i] = scalar_product(current, spectrum->axes[i]);
-            }
-            const auto optimum = minimizeOnSphere(gaps, drive, direction);
-            Vector3 candidate{ 0.0, 0.0, 0.0 };
-            for (std::size_t i = 0; i < 3; ++i) {
-                candidate += optimum[i] * spectrum->axes[i];
-            }
-            return Vector3D_Decart::normalize(candidate);
         }
 
     } // namespace detail
@@ -323,7 +116,6 @@ namespace FaustSpinSim {
         SimulationConfig config_;
         FaustSpin::FaustSpinSystemInit system_;
         Vector3 anisotropyAxis_;
-        std::vector<detail::AnisotropySpectrum> spectra_;
         std::vector<Vector3> zeemanFields_;
 
         static std::size_t checkedProduct(std::size_t left, std::uint64_t right)
@@ -348,12 +140,12 @@ namespace FaustSpinSim {
                 config.lz = 1;
                 config.latticeType = config.latticeType.value_or(LatticeType::square);
                 neighbors = config.latticeType == LatticeType::triangle ? 6 :
-                            config.latticeType == LatticeType::honeycomb ? 3 : 4;
+                    config.latticeType == LatticeType::honeycomb ? 3 : 4;
                 break;
             case FaustSpin::Dimension::three:
                 config.latticeType = config.latticeType.value_or(LatticeType::simplecube);
                 neighbors = config.latticeType == LatticeType::FCC ? 12 :
-                            config.latticeType == LatticeType::BCC ? 8 : 6;
+                    config.latticeType == LatticeType::BCC ? 8 : 6;
                 break;
             default:
                 throw std::invalid_argument("Unknown lattice dimension");
@@ -382,38 +174,6 @@ namespace FaustSpinSim {
                 throw std::invalid_argument("Unknown spin direction initialization");
             }
             return config;
-        }
-
-        void prepareAnisotropy()
-        {
-            if (!config_.anisotropyEnabled) {
-                return;
-            }
-            const auto& anisotropy = config_.singleIonAnisotropy;
-            if (const auto* coefficient = std::get_if<double>(&anisotropy)) {
-                detail::Matrix3 matrix{};
-                for (std::size_t row = 0; row < 3; ++row) {
-                    for (std::size_t column = row; column < 3; ++column) {
-                        const double element = *coefficient * anisotropyAxis_[row] * anisotropyAxis_[column];
-                        matrix[row][column] = matrix[column][row] = element;
-                    }
-                }
-                spectra_.push_back(detail::diagonalize(matrix));
-                return;
-            }
-            const auto& tensors = std::get<std::vector<FM::Matrix>>(anisotropy);
-            spectra_.reserve(tensors.size());
-            for (const auto& tensor : tensors) {
-                detail::Matrix3 symmetric{};
-                for (std::size_t row = 0; row < 3; ++row) {
-                    for (std::size_t column = row; column < 3; ++column) {
-                        const double element =
-                            0.5 * tensor[3 * row + column] + 0.5 * tensor[3 * column + row];
-                        symmetric[row][column] = symmetric[column][row] = element;
-                    }
-                }
-                spectra_.push_back(detail::diagonalize(symmetric));
-            }
         }
 
         void prepareZeemanFields()
@@ -498,11 +258,24 @@ namespace FaustSpinSim {
                 const auto& direction = ion.get_direction();
                 const double spinLength = ion.get_ion_spin_length();
                 const auto field = linearField(i);
-                const auto* spectrum = spectra_.empty()
-                    ? nullptr
-                    : &spectra_[spectra_.size() == 1 ? 0 : i];
-                const auto candidate = detail::minimizeDirection(direction, spinLength, field, spectrum);
+                auto localField = field;
+                if (config_.anisotropyEnabled) {
+                    localField += FaustSpin::HamiltonianTermsAndMinAlgorithms::anisotropic_field(
+                        config_.singleIonAnisotropy, config_.anisotropyMode,
+                        system_.getIons(), i, config_.anisotropyDirection);
+                }
+                if (!detail::finite(localField)) {
+                    throw std::runtime_error("Local effective field must be finite");
+                }
+                const double fieldScale =
+                    std::max({ std::abs(localField[0]), std::abs(localField[1]), std::abs(localField[2]) });
+                if (fieldScale == 0.0) {
+                    continue;
+                }
+                const auto candidate = Vector3D_Decart::normalize(
+                    Vector3{ localField[0] / fieldScale, localField[1] / fieldScale, localField[2] / fieldScale });
                 const auto difference = candidate - direction;
+                // energyChange accounts for anisotropy separately from the linear field.
                 const double change =
                     energyChange(i, field, spinLength * difference, spinLength * (candidate + direction));
                 if (change < 0.0) {
@@ -543,7 +316,6 @@ namespace FaustSpinSim {
             else if (config_.initialization == SpinDirectionMode::parallel) {
                 system_.setParallelDirection(config_.parallelDirection);
             }
-            prepareAnisotropy();
             prepareZeemanFields();
         }
 
