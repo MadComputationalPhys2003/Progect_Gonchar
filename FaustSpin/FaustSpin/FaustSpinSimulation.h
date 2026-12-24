@@ -1,7 +1,8 @@
 #pragma once
 
 #include "FaustSpin.h"
-
+#include "Faust math/Quasiclassical_Hamiltonian.h"
+#include "Faust math/Local_Field_Functions.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -220,7 +221,7 @@ namespace FaustSpinSim {
                 const auto pair = firstPair + offset;
                 // With periodic boundaries, multiple neighbor slots can name the same bond.
                 if (j != i && std::find(firstPair, pair, *pair) == pair) {
-                    field += FaustSpin::HamiltonianTermsAndMinAlgorithms::exchange_field(
+                    field += LFF::exchange_field(
                         config_.exchangeIntegral, config_.exchangeMode, system_.getIons(), i, j, *pair);
                 }
             }
@@ -260,7 +261,7 @@ namespace FaustSpinSim {
                 const auto field = linearField(i);
                 auto localField = field;
                 if (config_.anisotropyEnabled) {
-                    localField += FaustSpin::HamiltonianTermsAndMinAlgorithms::anisotropic_field(
+                    localField += LFF::anisotropic_field(
                         config_.singleIonAnisotropy, config_.anisotropyMode,
                         system_.getIons(), i, config_.anisotropyDirection);
                 }
