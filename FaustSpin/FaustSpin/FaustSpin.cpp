@@ -1,0 +1,379 @@
+#include "FaustSpin.h"
+#include "Faust math/Quasiclassical_Hamiltonian.h"
+#include "Faust math/Local_Field_Functions.h"
+
+#include <cmath>
+#include <stdexcept>
+
+namespace FaustSpin {
+	namespace Selectors {
+		std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)> select_setters2D(LatticeType LT) {
+			if (LT == LatticeType::square) {
+				return Lattice2D_Setters::set_square_cell;
+			}
+			else if (LT == LatticeType::triangle) {
+				return Lattice2D_Setters::set_triangle_cell;
+			}
+			else if (LT == LatticeType::honeycomb) {
+				return Lattice2D_Setters::set_honeycomb_cell;
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		}
+
+		NeighborData select_neighbors2D(LatticeType LT, const Lattice2D::Lattice2D_Data& lattice) {
+			if (LT == LatticeType::square) {
+				return Neighbors2DCube::get_neighbors_periodic_BC_2D_Cube(lattice);
+			}
+			else if (LT == LatticeType::triangle) {
+				return Neighbors2DTriangle::get_neighbors_periodic_BC_2D_triangle(lattice);
+			}
+			else if (LT == LatticeType::honeycomb) {
+				return Neighbors2D_Honeycomb::get_neighbors_periodic_BC_2D_honeycomb(lattice);
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		}
+
+		std::function<Cell3D(const Lattice3D::Lattice3D_Data&, double, double, double)> select_setters3D(LatticeType LT) {
+			if (LT == LatticeType::simplecube) {
+				return Lattice3D_Setters::set_cube_cell;
+			}
+			else if (LT == LatticeType::BCC) {
+				return Lattice3D_Setters::set_BCC_cell;
+			}
+			else if (LT == LatticeType::FCC) {
+				return Lattice3D_Setters::set_FCC_cell;
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		}
+
+		NeighborData select_neighbors3D(LatticeType LT, const Lattice3D::Lattice3D_Data& lattice) {
+			if (LT == LatticeType::simplecube) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_Cube(lattice);
+			}
+			else if (LT == LatticeType::BCC) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_BCC(lattice);
+			}
+			else if (LT == LatticeType::FCC) {
+				return Neighbors3DCube::get_neighbors_periodic_BC_3D_FCC(lattice);
+			}
+			else {
+				throw std::invalid_argument("Unknown type of 2D lattice");
+			}
+		}
+	}
+
+	NeighborInit::NeighborInit(const Lattice1D::Lattice1D_Data& lattice) :
+		dim(Dimension::one), ND1D(Neighbors1D::get_neighbors_periodic_BC_1D(lattice))
+	{
+	}
+
+	NeighborInit::NeighborInit(LatticeType lltt, const Lattice2D::Lattice2D_Data& lattice) :
+		dim(Dimension::two), ND2D(Selectors::select_neighbors2D(lltt, lattice))
+	{
+	}
+
+	NeighborInit::NeighborInit(LatticeType lltt, const Lattice3D::Lattice3D_Data& lattice) :
+		dim(Dimension::three), ND3D(Selectors::select_neighbors3D(lltt, lattice))
+	{
+	}
+
+	const std::vector<uint64_t>& NeighborInit::getIndices() const {
+		if (dim == Dimension::one) {
+			return ND1D.indices;
+		}
+		if (dim == Dimension::two) {
+			return ND2D.indices;
+		}
+		if (dim == Dimension::three) {
+			return ND3D.indices;
+		}
+		throw std::logic_error("Unknown dimension");
+	}
+
+	const uint8_t& NeighborInit::getCount() const {
+		if (dim == Dimension::one) {
+			return ND1D.count;
+		}
+		if (dim == Dimension::two) {
+			return ND2D.count;
+		}
+		if (dim == Dimension::three) {
+			return ND3D.count;
+		}
+		throw std::logic_error("Unknown dimension");
+	}
+
+	const std::vector<std::pair<std::size_t, std::size_t>>&
+		NeighborInit::getUniquePairs() const
+	{
+		if (dim == Dimension::one) {
+			return ND1D.unique_pairs;
+		}
+		if (dim == Dimension::two) {
+			return ND2D.unique_pairs;
+		}
+		if (dim == Dimension::three) {
+			return ND3D.unique_pairs;
+		}
+
+		throw std::logic_error("Unknown dimension");
+	}
+
+	const std::vector<std::size_t>& NeighborInit::getMatrixIndexBySlot() const
+	{
+		if (dim == Dimension::one) {
+			return ND1D.matrixIndexBySlot;
+		}
+		if (dim == Dimension::two) {
+			return ND2D.matrixIndexBySlot;
+		}
+		if (dim == Dimension::three) {
+			return ND3D.matrixIndexBySlot;
+		}
+
+		throw std::logic_error("Unknown dimension");
+	}
+
+	InitLattice::InitLattice(uint64_t lx, uint64_t x_0) :
+		dim(Dimension::one),
+		lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(lx, x_0), Lattice1D_Setters::set_chain_cell)),
+		lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(1, 1, 1, 1), Lattice2D_Setters::set_square_cell)),
+		lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1, 1, 1, 1, 1, 1), Lattice3D_Setters::set_cube_cell)),
+		neighbors(lattice1D)
+	{
+	}
+
+	InitLattice::InitLattice(uint64_t lx, uint64_t ly, uint64_t x_0, uint64_t y_0, LatticeType lt) :
+		dim(Dimension::two),
+		lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
+		lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(lx, ly, x_0, y_0), Selectors::select_setters2D(lt))),
+		lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1, 1, 1, 1, 1, 1), Lattice3D_Setters::set_cube_cell)),
+		neighbors(lt, lattice2D)
+	{
+	}
+
+	InitLattice::InitLattice(uint64_t lx, uint64_t ly, uint64_t lz, uint64_t x_0, uint64_t y_0, uint64_t z_0, LatticeType lt) :
+		dim(Dimension::three),
+		lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
+		lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(1, 1, 1, 1), Lattice2D_Setters::set_square_cell)),
+		lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(lx, ly, lz, x_0, y_0, z_0), Selectors::select_setters3D(lt))),
+		neighbors(lt, lattice3D)
+	{
+	}
+
+	const Lattice1D::Lattice1D_Data& InitLattice::get_lattice1D() const {
+		if (dim != Dimension::one) {
+			throw std::invalid_argument("Wrong dimension!");
+		}
+		return lattice1D;
+	}
+
+	const Lattice2D::Lattice2D_Data& InitLattice::get_lattice2D() const {
+		if (dim != Dimension::two) {
+			throw std::invalid_argument("Wrong dimension!");
+		}
+		return lattice2D;
+	}
+
+	const Lattice3D::Lattice3D_Data& InitLattice::get_lattice3D() const {
+		if (dim != Dimension::three) {
+			throw std::invalid_argument("Wrong dimension!");
+		}
+		return lattice3D;
+	}
+
+	const std::size_t& InitLattice::getN() const {
+		if (dim == Dimension::one) {
+			return lattice1D.get_N();
+		}
+		if (dim == Dimension::two) {
+			return lattice2D.get_N();
+		}
+		if (dim == Dimension::three) {
+			return lattice3D.get_N();
+		}
+		throw std::logic_error("Unknown dimension");
+	}
+
+	const std::vector<uint64_t>& InitLattice::getNeighborIndices() const
+	{
+		return neighbors.getIndices();
+	}
+
+	uint8_t InitLattice::getNeighborCount() const
+	{
+		return neighbors.getCount();
+	}
+
+	const std::vector<std::pair<std::size_t, std::size_t>>&
+		InitLattice::getUniquePairs() const
+	{
+		return neighbors.getUniquePairs();
+	}
+
+	const std::vector<std::size_t>& InitLattice::getMatrixIndexBySlot() const
+	{
+		return neighbors.getMatrixIndexBySlot();
+	}
+
+	InitLattice FaustSpinSystemInit::makeInitLattice(Dimension dim, uint64_t lx, uint64_t ly, uint64_t lz,
+		uint64_t x0, uint64_t y0, uint64_t z0, LatticeType lltt) {
+		if (dim == Dimension::one) {
+			return InitLattice(lx, x0);
+		}
+		if (dim == Dimension::two) {
+			return InitLattice(lx, ly, x0, y0, lltt);
+		}
+		if (dim == Dimension::three) {
+			return InitLattice(lx, ly, lz, x0, y0, z0, lltt);
+		}
+		throw std::logic_error("Unknown dimension");
+	}
+
+	InitIons::Ions FaustSpinSystemInit::makeInitIons(
+		std::size_t n,
+		InitIons::Ions::SpinLengthInit sli,
+		InitIons::Ions::SpinDirectionInit sdi,
+		const std::string& df,
+		std::optional<int> directionSeed)
+	{
+		return InitIons::Ions(n, sli, sdi, df, directionSeed);
+	}
+
+	FaustSpinSystemInit::FaustSpinSystemInit(
+		const uint64_t lx, const uint64_t ly, const uint64_t lz,
+		const uint64_t x0, const uint64_t y0, const uint64_t z0,
+		std::variant<double, std::vector<double>> spin,
+		std::variant<double, std::vector<FM::Matrix>> j,
+		std::variant<double, std::vector<FM::Matrix>> dsia,
+		std::variant<double, std::vector<FM::Matrix>> zennman1,
+		InitIons::Ions::SpinLengthInit sli,
+		InitIons::Ions::SpinDirectionInit sdi,
+		ExchangeIntegral::ExchangeIntegralInit eii,
+		Single_Ion_Anisotropy::Single_Ion_Anisotropy_Init siai,
+		Zeeman_Term::Zeeman_Term_Init zti,
+		Vector3D_Decart::Vector3D_Dec b,
+		Dimension d,
+		double ee,
+		LatticeType lt,
+		bool ex,
+		bool ia,
+		bool zee,
+		std::string df,
+		std::optional<int> directionSeed,
+		std::optional<Vector3D_Decart::Vector3D_Dec> ad
+	)
+		: il(makeInitLattice(d, lx, ly, lz, x0, y0, z0, lt))
+		, ions(makeInitIons(
+			il.getN(), sli, sdi, df, directionSeed))
+		, exchangeIntegral(il.getUniquePairs().size(), eii)
+		, single(il.getN(), siai)
+		, zeenman(il.getN(), zti)
+		, EII(eii)
+		, SIAI(siai)
+		, ZTI(zti)
+		, B(b)
+		, eps(ee)
+		, exchange(ex)
+		, ion_anisotropy(ia)
+		, Zeeman(zee)
+		, anisotropy_direction(ad)
+	{
+		ions.set_spin(std::move(spin), sli);
+		exchangeIntegral.set_eexchange_integral(std::move(j), eii);
+		single.set_single_ion_anisotropy(std::move(dsia), siai);
+		zeenman.set_zeeman_term(std::move(zennman1), zti);
+	}
+
+	void FaustSpinSystemInit::setParallelDirection(
+		const Vector3D_Decart::Vector3D_Dec& direction)
+	{
+		const double length = Vector3D_Decart::norm(direction);
+
+		if (!std::isfinite(length) ||
+			std::abs(length - 1.0) > 1.0e-12) {
+			throw std::invalid_argument(
+				"Parallel direction must be a finite unit vector");
+		}
+
+		for (InitIons::Ion& ion : ions.ions) {
+			ion.set_direction(direction);
+		}
+	}
+
+	std::vector<Vector3D_Decart::Vector3D_Dec> FaustSpinSystemInit::getSpinDirections() const {
+		return ions.get_Directions();
+	}
+
+	const InitLattice& FaustSpinSystemInit::getLattice()const {
+		return il;
+	}
+
+	const InitIons::Ions& FaustSpinSystemInit::getIons() const {
+		return ions;
+	}
+
+	InitIons::Ions& FaustSpinSystemInit::getIons() {
+		return ions;
+	}
+
+	const ExchangeIntegral& FaustSpinSystemInit::getExchangeIntegral() const {
+		return exchangeIntegral;
+	}
+
+	const Single_Ion_Anisotropy& FaustSpinSystemInit::getSingle_Ion_Anisotropy()const {
+		return single;
+	}
+
+	const Zeeman_Term& FaustSpinSystemInit::getZeenmanTerm()const {
+		return zeenman;
+	}
+
+	const Vector3D_Decart::Vector3D_Dec& FaustSpinSystemInit::getMagneticField() const {
+		return B;
+	}
+
+	const ExchangeIntegral::ExchangeIntegralInit& FaustSpinSystemInit::getExchangeIntegralInit()const {
+		return EII;
+	}
+
+	const Single_Ion_Anisotropy::Single_Ion_Anisotropy_Init& FaustSpinSystemInit::getSingle_Ion_Anisotropy_Init()const {
+		return SIAI;
+	}
+
+	const Zeeman_Term::Zeeman_Term_Init& FaustSpinSystemInit::getZeeman_Term_Init()const {
+		return ZTI;
+	}
+
+	double Hamiltonan(FaustSpinSystemInit& sps) {
+		return(sps.exchange ? QH::exchange_interaction_term(sps) : 0.0)
+			+ (sps.ion_anisotropy ? QH::single_ion_anisotropy_term(sps) : 0.0)
+			+ (sps.Zeeman ? QH::Zeenman_Term(sps) : 0.0);
+	}
+
+	InitIons::Ions Iterative_minimization_step(FaustSpinSystemInit& sps) {
+		auto& ions = sps.getIons();
+		const std::size_t count = sps.getLattice().getN();
+		for (std::size_t i = 0; i < count; i++) {
+			if (sps.ion_anisotropy == true) {
+
+			}
+			auto h = LFF::Local_field(sps, i);
+			double h_norm = Vector3D_Decart::norm(h);
+
+			if (h_norm > 1.0e-15) {
+				ions.ions[i].set_direction(
+					h * (1.0 / h_norm)
+				);
+			}
+		}
+		return ions;
+	}
+
+}

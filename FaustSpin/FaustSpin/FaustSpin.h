@@ -1,83 +1,32 @@
 #pragma once
 #include "Faust math/Vector3D_Decart.h"
-#include "Faust math/Quasiclassical_Hamiltonian.h"
 #include "Lattice_Headers.h"
 #include "Neighbor_Headers.h"
 #include "Initialisation Headers/IonFaust.h"
 #include "Initialisation Headers/Faust_Exchange_Integral.h"
 #include "Initialisation Headers/Faust_Single_Ion_Anisotropy.h"
 #include "Initialisation Headers/Faust_Zeeman_Term.h"
-#include "Faust math/Local_Field_Functions.h"
-#include<random>
 #include <variant>
-#include<numbers>
-#include <algorithm>
 #include <optional>
 #include <cstddef>
 #include <utility>
+#include <cstdint>
+#include <functional>
+#include <string>
 #include <vector>
 
-
 namespace FaustSpin {
-	
+
 	namespace Selectors {
-		
-		inline std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)> select_setters2D(LatticeType LT) {
-			if (LT == LatticeType::square) {
-				return Lattice2D_Setters::set_square_cell;
-			}
-			else if (LT == LatticeType::triangle) {
-				return Lattice2D_Setters::set_triangle_cell;
-			}
-			else if (LT == LatticeType::honeycomb) {
-				return Lattice2D_Setters::set_honeycomb_cell;
-			}
-			else {
-				throw std::invalid_argument("Unknown type of 2D lattice");
-			}
-		}
-		inline NeighborData select_neighbors2D(LatticeType LT,const Lattice2D::Lattice2D_Data& lattice) {
-			if (LT == LatticeType::square) {
-				return Neighbors2DCube::get_neighbors_periodic_BC_2D_Cube(lattice) ;
-			}
-			else if (LT == LatticeType::triangle) {
-				return Neighbors2DTriangle::get_neighbors_periodic_BC_2D_triangle(lattice);
-			}
-			else if (LT == LatticeType::honeycomb) {
-				return Neighbors2D_Honeycomb::get_neighbors_periodic_BC_2D_honeycomb(lattice);
-			}
-			else {
-				throw std::invalid_argument("Unknown type of 2D lattice");
-			}
-		}
-		inline std::function<Cell3D(const Lattice3D::Lattice3D_Data&, double, double, double)> select_setters3D(LatticeType LT) {
-			if (LT == LatticeType::simplecube) {
-				return Lattice3D_Setters::set_cube_cell;
-			}
-			else if (LT == LatticeType::BCC) {
-				return Lattice3D_Setters::set_BCC_cell;
-			}
-			else if (LT == LatticeType::FCC) {
-				return Lattice3D_Setters::set_FCC_cell;
-			}
-			else {
-				throw std::invalid_argument("Unknown type of 2D lattice");
-			}
-		}
-		inline NeighborData select_neighbors3D(LatticeType LT, const Lattice3D::Lattice3D_Data& lattice) {
-			if (LT == LatticeType::simplecube) {
-				return Neighbors3DCube::get_neighbors_periodic_BC_3D_Cube(lattice);
-			}
-			else if (LT == LatticeType::BCC) {
-				return Neighbors3DCube::get_neighbors_periodic_BC_3D_BCC(lattice);
-			}
-			else if (LT == LatticeType::FCC) {
-				return Neighbors3DCube::get_neighbors_periodic_BC_3D_FCC(lattice);
-			}
-			else {
-				throw std::invalid_argument("Unknown type of 2D lattice");
-			}
-		};
+
+		std::function<Cell2D(const Lattice2D::Lattice2D_Data&, double, double)> select_setters2D(LatticeType LT);
+
+		NeighborData select_neighbors2D(LatticeType LT, const Lattice2D::Lattice2D_Data& lattice);
+
+		std::function<Cell3D(const Lattice3D::Lattice3D_Data&, double, double, double)> select_setters3D(LatticeType LT);
+
+		NeighborData select_neighbors3D(LatticeType LT, const Lattice3D::Lattice3D_Data& lattice);
+
 	}
 	struct NeighborInit {
 	private:
@@ -85,74 +34,23 @@ namespace FaustSpin {
 		NeighborData ND1D;
 		NeighborData ND2D;
 		NeighborData ND3D;
-		
+
 	public:
-		NeighborInit(const Lattice1D::Lattice1D_Data& lattice) :
-			dim(Dimension::one), ND1D(Neighbors1D::get_neighbors_periodic_BC_1D(lattice))
-		{
-		}
-		NeighborInit(LatticeType lltt,const Lattice2D::Lattice2D_Data& lattice) :
-            dim(Dimension::two),ND2D(Selectors::select_neighbors2D(lltt,lattice))
-		{
-		}
-		NeighborInit(LatticeType lltt,const Lattice3D::Lattice3D_Data& lattice) :
-			dim(Dimension::three), ND3D(Selectors::select_neighbors3D(lltt,lattice))
-		{
-		}
-		const std::vector<uint64_t>& getIndices() const {
-			if (dim == Dimension::one) {
-				return ND1D.indices;
-			}
-			if (dim == Dimension::two) {
-				return ND2D.indices;
-			}
-			if (dim == Dimension::three) {
-				return ND3D.indices;
-			}
-			throw std::logic_error("Unknown dimension");
-		}
-		const uint8_t& getCount() const {
-			if (dim == Dimension::one) {
-				return ND1D.count;
-			}
-			if (dim == Dimension::two) {
-				return ND2D.count;
-			}
-			if (dim == Dimension::three) {
-				return ND3D.count;
-			}
-			throw std::logic_error("Unknown dimension");
-		}
+		NeighborInit(const Lattice1D::Lattice1D_Data& lattice);
+
+		NeighborInit(LatticeType lltt, const Lattice2D::Lattice2D_Data& lattice);
+
+		NeighborInit(LatticeType lltt, const Lattice3D::Lattice3D_Data& lattice);
+
+		const std::vector<uint64_t>& getIndices() const;
+
+		const uint8_t& getCount() const;
+
 		const std::vector<std::pair<std::size_t, std::size_t>>&
-			getUniquePairs() const
-		{
-			if (dim == Dimension::one) {
-				return ND1D.unique_pairs;
-			}
-			if (dim == Dimension::two) {
-				return ND2D.unique_pairs;
-			}
-			if (dim == Dimension::three) {
-				return ND3D.unique_pairs;
-			}
+			getUniquePairs() const;
 
-			throw std::logic_error("Unknown dimension");
-		}
+		const std::vector<std::size_t>& getMatrixIndexBySlot() const;
 
-		const std::vector<std::size_t>& getMatrixIndexBySlot() const
-		{
-			if (dim == Dimension::one) {
-				return ND1D.matrixIndexBySlot;
-			}
-			if (dim == Dimension::two) {
-				return ND2D.matrixIndexBySlot;
-			}
-			if (dim == Dimension::three) {
-				return ND3D.matrixIndexBySlot;
-			}
-
-			throw std::logic_error("Unknown dimension");
-		}
 	};
 	struct InitLattice {//попробовать с помощью интерфейса
 	private:
@@ -163,79 +61,30 @@ namespace FaustSpin {
 		NeighborInit neighbors;
 	public:
 		//Igne Natura Renovatur Integra
-		InitLattice(uint64_t lx, uint64_t x_0) :
-			dim(Dimension::one),
-			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(lx, x_0), Lattice1D_Setters::set_chain_cell)),
-			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(1, 1, 1, 1), Lattice2D_Setters::set_square_cell)),
-			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1, 1, 1, 1, 1, 1), Lattice3D_Setters::set_cube_cell)),
-			neighbors(lattice1D)
-		{
-		}
-		InitLattice(uint64_t lx, uint64_t ly, uint64_t x_0, uint64_t y_0,LatticeType lt) :
-			dim(Dimension::two),
-			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
-			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(lx, ly, x_0, y_0),Selectors::select_setters2D(lt))),
-			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(1, 1, 1, 1, 1, 1), Lattice3D_Setters::set_cube_cell)),
-			neighbors(lt,lattice2D)
-		{
-		}
-		InitLattice(uint64_t lx, uint64_t ly, uint64_t lz, uint64_t x_0, uint64_t y_0, uint64_t z_0, LatticeType lt) :
-			dim(Dimension::three),
-			lattice1D(Lattice1D::create_lattice1D(Lattice1D::Lattice1D_Data(1, 1), Lattice1D_Setters::set_chain_cell)),
-			lattice2D(Lattice2D::create_lattice2D(Lattice2D::Lattice2D_Data(1, 1, 1, 1), Lattice2D_Setters::set_square_cell)),
-			lattice3D(Lattice3D::create_lattice3D(Lattice3D::Lattice3D_Data(lx, ly, lz, x_0, y_0, z_0),Selectors::select_setters3D(lt))),
-			neighbors(lt,lattice3D)
-		{
-		}
-	public:
-		const Lattice1D::Lattice1D_Data& get_lattice1D() const {
-			if (dim != Dimension::one) {
-				throw std::invalid_argument("Wrong dimension!");
-			}
-			return lattice1D;
-		}
-		const Lattice2D::Lattice2D_Data& get_lattice2D() const {
-			if (dim != Dimension::two) {
-				throw std::invalid_argument("Wrong dimension!");
-			}
-			return lattice2D;
-		}
-		const Lattice3D::Lattice3D_Data& get_lattice3D() const {
-			if (dim != Dimension::three) {
-				throw std::invalid_argument("Wrong dimension!");
-			}
-			return lattice3D;
-		}
-		const std::size_t& getN() const {
-			if (dim == Dimension::one) {
-				return lattice1D.get_N();
-			}
-			if (dim == Dimension::two) {
-				return lattice2D.get_N();
-			}
-			if (dim == Dimension::three) {
-				return lattice3D.get_N();
-			}
-			throw std::logic_error("Unknown dimension");
-		};
-		const std::vector<uint64_t>& getNeighborIndices() const
-		{
-			return neighbors.getIndices();
-		}
-		uint8_t getNeighborCount() const
-		{
-			return neighbors.getCount();
-		}
-		const std::vector<std::pair<std::size_t, std::size_t>>&
-			getUniquePairs() const
-		{
-			return neighbors.getUniquePairs();
-		}
+		InitLattice(uint64_t lx, uint64_t x_0);
 
-		const std::vector<std::size_t>& getMatrixIndexBySlot() const
-		{
-			return neighbors.getMatrixIndexBySlot();
-		}
+		InitLattice(uint64_t lx, uint64_t ly, uint64_t x_0, uint64_t y_0, LatticeType lt);
+
+		InitLattice(uint64_t lx, uint64_t ly, uint64_t lz, uint64_t x_0, uint64_t y_0, uint64_t z_0, LatticeType lt);
+
+	public:
+		const Lattice1D::Lattice1D_Data& get_lattice1D() const;
+
+		const Lattice2D::Lattice2D_Data& get_lattice2D() const;
+
+		const Lattice3D::Lattice3D_Data& get_lattice3D() const;
+
+		const std::size_t& getN() const;
+
+		const std::vector<uint64_t>& getNeighborIndices() const;
+
+		uint8_t getNeighborCount() const;
+
+		const std::vector<std::pair<std::size_t, std::size_t>>&
+			getUniquePairs() const;
+
+		const std::vector<std::size_t>& getMatrixIndexBySlot() const;
+
 	};
 	class FaustSpinSystemInit {
 	private:
@@ -251,27 +100,15 @@ namespace FaustSpin {
 		double eps;
 		LatticeType LT;
 		static InitLattice makeInitLattice(Dimension dim, uint64_t lx, uint64_t ly, uint64_t lz,
-			uint64_t x0, uint64_t y0, uint64_t z0,LatticeType lltt) {
-			if (dim == Dimension::one) {
-				return InitLattice(lx, x0);
-			}
-			if (dim == Dimension::two) {
-				return InitLattice(lx, ly, x0, y0,lltt);
-			}
-			if (dim == Dimension::three) {
-				return InitLattice(lx, ly, lz, x0, y0, z0,lltt);
-			}
-			throw std::logic_error("Unknown dimension");
-		}
+			uint64_t x0, uint64_t y0, uint64_t z0, LatticeType lltt);
+
 		static InitIons::Ions makeInitIons(
 			std::size_t n,
 			InitIons::Ions::SpinLengthInit sli,
 			InitIons::Ions::SpinDirectionInit sdi,
 			const std::string& df,
-			std::optional<int> directionSeed)
-		{
-			return InitIons::Ions(n, sli, sdi, df, directionSeed);
-		}
+			std::optional<int> directionSeed);
+
 	public:
 		bool exchange;
 		bool ion_anisotropy;
@@ -299,101 +136,37 @@ namespace FaustSpin {
 			bool zee = false,
 			std::string df = " ",
 			std::optional<int> directionSeed = std::nullopt,
-			std::optional<Vector3D_Decart::Vector3D_Dec> ad=Vector3D_Decart::Vector3D_Dec(0.0,0.0,1)
-		)
-			: il(makeInitLattice(d, lx, ly, lz, x0, y0, z0,lt))
-			, ions(makeInitIons(
-				il.getN(), sli, sdi, df, directionSeed))
-			, exchangeIntegral(il.getUniquePairs().size(), eii)
-			, single(il.getN(), siai)
-			, zeenman(il.getN(), zti)
-			, EII(eii)
-			, SIAI(siai)
-			, ZTI(zti)
-			, B(b)
-			, eps(ee)
-			, exchange(ex)
-			, ion_anisotropy(ia)
-			, Zeeman(zee)
-			,anisotropy_direction(ad)
-		{
-			ions.set_spin(std::move(spin), sli);
-			exchangeIntegral.set_eexchange_integral(std::move(j), eii);
-			single.set_single_ion_anisotropy(std::move(dsia), siai);
-			zeenman.set_zeeman_term(std::move(zennman1), zti);
-		}
+			std::optional<Vector3D_Decart::Vector3D_Dec> ad = Vector3D_Decart::Vector3D_Dec(0.0, 0.0, 1)
+		);
+
 		void setParallelDirection(
-			const Vector3D_Decart::Vector3D_Dec& direction)
-		{
-			const double length = Vector3D_Decart::norm(direction);
+			const Vector3D_Decart::Vector3D_Dec& direction);
 
-			if (!std::isfinite(length) ||
-				std::abs(length - 1.0) > 1.0e-12) {
-				throw std::invalid_argument(
-					"Parallel direction must be a finite unit vector");
-			}
+		std::vector<Vector3D_Decart::Vector3D_Dec> getSpinDirections() const;
 
-			for (InitIons::Ion& ion : ions.ions) {
-				ion.set_direction(direction);
-			}
-		}
-		std::vector<Vector3D_Decart::Vector3D_Dec> getSpinDirections() const {
-			return ions.get_Directions();
-		};
-		const InitLattice& getLattice()const {
-			return il;
-		}
-		const InitIons::Ions& getIons() const {
-			return ions;
-		}
-		InitIons::Ions& getIons(){
-			return ions;
-		}
-		const ExchangeIntegral& getExchangeIntegral() const {
-			return exchangeIntegral;
-		}
-		const Single_Ion_Anisotropy& getSingle_Ion_Anisotropy()const {
-			return single;
-		}
-		const Zeeman_Term& getZeenmanTerm()const {
-			return zeenman;
-		}
-		const Vector3D_Decart::Vector3D_Dec& getMagneticField() const {
-			return B;
-		}
-		const ExchangeIntegral::ExchangeIntegralInit& getExchangeIntegralInit()const {
-			return EII;
-		}
-		const Single_Ion_Anisotropy::Single_Ion_Anisotropy_Init& getSingle_Ion_Anisotropy_Init()const {
-			return SIAI;
-		}
-		const Zeeman_Term::Zeeman_Term_Init& getZeeman_Term_Init()const {
-			return ZTI;
-		}
+		const InitLattice& getLattice()const;
+
+		const InitIons::Ions& getIons() const;
+
+		InitIons::Ions& getIons();
+
+		const ExchangeIntegral& getExchangeIntegral() const;
+
+		const Single_Ion_Anisotropy& getSingle_Ion_Anisotropy()const;
+
+		const Zeeman_Term& getZeenmanTerm()const;
+
+		const Vector3D_Decart::Vector3D_Dec& getMagneticField() const;
+
+		const ExchangeIntegral::ExchangeIntegralInit& getExchangeIntegralInit()const;
+
+		const Single_Ion_Anisotropy::Single_Ion_Anisotropy_Init& getSingle_Ion_Anisotropy_Init()const;
+
+		const Zeeman_Term::Zeeman_Term_Init& getZeeman_Term_Init()const;
+
 	};
-	inline double Hamiltonan(FaustSpinSystemInit& sps) {
-		return(sps.exchange ? ::exchange_interaction_term(sps) : 0.0)
-			+ (sps.ion_anisotropy ? HamiltonianTermsAndMinAlgorithms::single_ion_anisotropy_term(sps) : 0.0)
-			+ (sps.Zeeman ? HamiltonianTermsAndMinAlgorithms::Zeenman_Term(sps) : 0.0);
-	}
-	inline InitIons::Ions Iterative_minimization_step(FaustSpinSystemInit& sps) {
-		auto& ions = sps.getIons();
-		const std::size_t count = sps.getLattice().getN();
-		for (std::size_t i = 0; i < count; i++) {
-			if (sps.ion_anisotropy == true) {
+	double Hamiltonan(FaustSpinSystemInit& sps);
 
-			}
-			auto h =LFF::Local_field(sps, i);
-			double h_norm = Vector3D_Decart::norm(h);
+	InitIons::Ions Iterative_minimization_step(FaustSpinSystemInit& sps);
 
-			if (h_norm > 1.0e-15) {
-				ions.ions[i].set_direction(
-					h * (1.0 / h_norm)
-				);
-			}
-		}
-		return ions;
-	}
 }
-
-	
