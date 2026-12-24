@@ -113,5 +113,11 @@
     <ClInclude Include="Lattice\LatticeTypeAndDimension.h">
       <Filter>Файлы заголовков</Filter>
     </ClInclude>
+    <ClInclude Include="Faust math\Local_Field_Functions.h">
+      <Filter>Файлы заголовков</Filter>
+    </ClInclude>
+    <ClInclude Include="Faust math\Quasiclassical_Hamiltonian.h">
+      <Filter>Файлы заголовков</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

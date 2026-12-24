@@ -1,11 +1,13 @@
 #pragma once
 #include "Faust math/Vector3D_Decart.h"
+#include "Faust math/Quasiclassical_Hamiltonian.h"
 #include "Lattice_Headers.h"
 #include "Neighbor_Headers.h"
 #include "Initialisation Headers/IonFaust.h"
 #include "Initialisation Headers/Faust_Exchange_Integral.h"
-#include"Initialisation Headers/Faust_Single_Ion_Anisotropy.h"
-#include"Initialisation Headers/Faust_Zeeman_Term.h"
+#include "Initialisation Headers/Faust_Single_Ion_Anisotropy.h"
+#include "Initialisation Headers/Faust_Zeeman_Term.h"
+#include "Faust math/Local_Field_Functions.h"
 #include<random>
 #include <variant>
 #include<numbers>
@@ -14,7 +16,8 @@
 #include <cstddef>
 #include <utility>
 #include <vector>
-//constexpr double mu_Bor = 9.2740100783e-24;  // Bohr magneton J/T
+
+
 namespace FaustSpin {
 	
 	namespace Selectors {
@@ -79,7 +82,7 @@ namespace FaustSpin {
 	struct NeighborInit {
 	private:
 		Dimension dim;
-		LatticeType lt;
+		//LatticeType lt;
 		NeighborData ND1D;
 		NeighborData ND2D;
 		NeighborData ND3D;
@@ -281,7 +284,7 @@ namespace FaustSpin {
 			const uint64_t x0, const uint64_t y0, const uint64_t z0,
 			std::variant<double, std::vector<double>> spin,
 			std::variant<double, std::vector<FM::Matrix>> j,
-			std::variant<double, std::vector<FM::Matrix>> dsin,
+			std::variant<double, std::vector<FM::Matrix>> dsia,
 			std::variant<double, std::vector<FM::Matrix>> zennman1,
 			InitIons::Ions::SpinLengthInit sli,
 			InitIons::Ions::SpinDirectionInit sdi,
@@ -317,7 +320,7 @@ namespace FaustSpin {
 		{
 			ions.set_spin(std::move(spin), sli);
 			exchangeIntegral.set_eexchange_integral(std::move(j), eii);
-			single.set_single_ion_anisotropy(std::move(dsin), siai);
+			single.set_single_ion_anisotropy(std::move(dsia), siai);
 			zeenman.set_zeeman_term(std::move(zennman1), zti);
 		}
 		void setParallelDirection(
@@ -369,244 +372,8 @@ namespace FaustSpin {
 			return ZTI;
 		}
 	};
-	namespace HamiltonianTermsAndMinAlgorithms {
-		inline double exchange_interaction_term(FaustSpinSystemInit& sps)
-		{
-			double sum = 0.0;
-			const auto& il = sps.getLattice();
-			const auto& ions = sps.getIons();
-			const auto& exchangeIntegral = sps.getExchangeIntegral();
-			const auto& EII = sps.getExchangeIntegralInit();
-			const auto& pairs = il.getUniquePairs();
-			const auto& exchange =
-				exchangeIntegral.get_exchange_integral();
-
-			if (EII == ExchangeIntegral::ExchangeIntegralInit::constant) {
-				const double J = std::get<double>(exchange);
-
-				for (const auto& pair : pairs) {
-					const std::size_t i = pair.first;
-					const std::size_t j = pair.second;
-
-					if (i == j) {
-						continue;
-					}
-
-					sum += J
-						* ions.get_spin_length(i)
-						* ions.get_spin_length(j)
-						* Vector3D_Decart::scalar_product(
-							ions.get_direction(i),
-							ions.get_direction(j)
-						);
-				}
-			}
-			else {
-				const auto& J =
-					std::get<std::vector<FM::Matrix>>(exchange);
-
-				for (std::size_t k = 0; k < pairs.size(); ++k) {
-					const std::size_t i = pairs[k].first;
-					const std::size_t j = pairs[k].second;
-
-					if (i == j) {
-						continue;
-					}
-
-					sum += ions.get_spin_length(i)
-						* ions.get_spin_length(j)
-						* Vector3D_Decart::scalar_product(
-							ions.get_direction(i),
-							J[k] * ions.get_direction(j)
-						);
-				}
-			}
-
-			return sum;
-		}
-		inline double single_ion_anisotropy_term(FaustSpinSystemInit& sps) {
-			double sum = 0.0;
-			const auto& il = sps.getLattice();
-			const auto& ions = sps.getIons();
-			const auto& single_ion_anisotropy_term = sps.getSingle_Ion_Anisotropy();
-			const auto& SIAI = sps.getSingle_Ion_Anisotropy_Init();
-			const auto& sia =
-				single_ion_anisotropy_term.get_Single_Ion_Anisotropy();
-			const auto axis = sps.anisotropy_direction;
-			Vector3D_Decart::Vector3D_Dec default_direction(0.0, 0.0, 1.0);
-			if (SIAI == Single_Ion_Anisotropy::Single_Ion_Anisotropy_Init::constant) {
-				const double D = std::get<double>(sia);
-				for (std::size_t i = 0; i < il.getN(); ++i) {
-					const double Sz = ions.get_spin_length(i) * 
-						Vector3D_Decart::scalar_product(ions.get_direction(i),
-							axis.value_or(default_direction));
-					sum += D * Sz * Sz;
-				}
-			}
-			else if (SIAI == Single_Ion_Anisotropy::Single_Ion_Anisotropy_Init::matrix) {
-				const auto& D = std::get<std::vector<FM::Matrix>>(sia);
-				for (std::size_t i = 0; i < il.getN(); i++) {
-					const auto& D_i = D.at(i);
-					for (std::size_t j = 0; j < 3; j++) {
-						for (std::size_t k = 0; k < 3; k++) {
-							sum += ions.get_spin_length(i) * ions.get_spin_length(i) *
-								ions.get_direction(i)[j] * D_i[3 * j + k] * ions.get_direction(i)[k];
-						}
-					}
-				}
-			}
-			return sum;
-		}
-		inline double Zeenman_Term(FaustSpinSystemInit& sps) {
-			double sum = 0.0;
-			const auto& il = sps.getLattice();
-			const auto& ions = sps.getIons();
-			const auto& zeeman = sps.getZeenmanTerm();
-			const auto ZTI = sps.getZeeman_Term_Init();
-			const auto& zt = zeeman.get_Zeeman_Term();
-			const auto& B = sps.getMagneticField();
-
-			const Vector3D_Decart::Vector3D_Dec field(B[0], B[1], B[2]);
-			if (ZTI == Zeeman_Term::Zeeman_Term_Init::constant) {
-				const double g = std::get<double>(zt);
-				for (std::size_t i = 0; i < il.getN(); ++i) {
-					const auto spin = ions.get_spin_length(i) * ions.get_direction(i);
-					sum += g * Vector3D_Decart::scalar_product(field, spin);
-				}
-			}
-			else if (ZTI == Zeeman_Term::Zeeman_Term_Init::matrix) {
-				const auto& g = std::get<std::vector<FM::Matrix>>(zt);
-				for (std::size_t i = 0; i < il.getN(); ++i) {
-					const auto spin = ions.get_spin_length(i) * ions.get_direction(i);
-					sum += Vector3D_Decart::scalar_product(field, g.at(i) * spin);
-				}
-			}
-			else {
-				throw std::invalid_argument("Unknown Zeeman term mode");
-			}
-			return -sps.mu_B * sum;
-		}
-		inline Vector3D_Decart::Vector3D_Dec exchange_field(const std::variant<double, std::vector<FM::Matrix>>& exint,
-			const ExchangeIntegral::ExchangeIntegralInit& mode, const InitIons::Ions& ions,
-			const std::size_t& i, const std::size_t& j, const std::size_t& k)
-		{
-			Vector3D_Decart::Vector3D_Dec h_ex(0.0, 0.0, 0.0);
-			const double Sj = ions.get_spin_length(j);
-			if (mode ==
-				ExchangeIntegral::ExchangeIntegralInit::constant) {
-				const double J = std::get<double>(exint);
-				h_ex = -ions.get_direction(j) * (J * Sj);
-				return h_ex;
-			}
-			else {
-				const auto& J =
-					std::get<std::vector<FM::Matrix>>(exint);
-				if (i < j) {
-					h_ex = -(J[k] * ions.get_direction(j)) * Sj;
-				}
-				else {
-					h_ex = -(
-						FM::transpose(J[k])
-						* ions.get_direction(j)
-						) * Sj;
-				}
-				return h_ex;
-			}
-		}
-		inline Vector3D_Decart::Vector3D_Dec anisotropic_field(const std::variant<double, std::vector<FM::Matrix>>& sinan,
-			const Single_Ion_Anisotropy::Single_Ion_Anisotropy_Init& mode, const InitIons::Ions& ions,
-			const std::size_t& i,std::optional<Vector3D_Decart::Vector3D_Dec>ax) {
-			Vector3D_Decart::Vector3D_Dec h_an(0.0, 0.0, 0.0);
-			Vector3D_Decart::Vector3D_Dec default_direction(0.0, 0.0, 1.0);
-			double h_temp=0;
-			if (mode == Single_Ion_Anisotropy::Single_Ion_Anisotropy_Init::constant) {
-				const double D = std::get<double>(sinan);
-				h_temp = -2 * D *Vector3D_Decart::scalar_product( ions.get_direction(i),ax.value_or(default_direction)) * ions.get_spin_length(i);
-				h_an=ax.value_or(default_direction)*h_temp;
-				return h_an;
-			}
-			else {
-				const auto& D = std::get<std::vector<FM::Matrix>>(sinan);
-				for (std::size_t k = 0; k < 3; ++k) {
-					for (std::size_t a = 0; a < 3; ++a) {
-						h_an[k] -= ions.get_direction(i)[a] * ions.get_spin_length(i)*(D.at(i)[3 * k + a] + D.at(i)[3 * a + k]);
-					}
-				}
-				return  h_an;
-			}
-		}
-		inline Vector3D_Decart::Vector3D_Dec Zeenman_field(const std::variant<double, std::vector<FM::Matrix>>& zeenman,
-			const Zeeman_Term::Zeeman_Term_Init& mode,const Vector3D_Decart::Vector3D_Dec& B, const double mu_Bor,
-			const std::size_t index)
-		{
-			Vector3D_Decart::Vector3D_Dec h_zee(0.0, 0.0, 0.0);
-			if (mode == Zeeman_Term::Zeeman_Term_Init::constant) {
-				const double g = std::get<double>(zeenman);
-				h_zee = mu_Bor* g *B;
-				return h_zee;
-			}
-			else {
-				const auto& g = std::get<std::vector<FM::Matrix>>(zeenman).at(index);
-				for (std::size_t k = 0; k < 3; ++k) {
-					for (std::size_t a = 0; a < 3; ++a) {
-						h_zee[k] +=mu_Bor*B[a]*g[3 * a + k];
-					}
-				}
-				return h_zee;
-			}
-		}
-		inline Vector3D_Decart::Vector3D_Dec Local_field(
-			const FaustSpinSystemInit& sps, std::size_t i)
-		{
-			const auto& lattice = sps.getLattice();
-			if (i >= lattice.getN()) {
-				throw std::out_of_range("Spin index out of range");
-			}
-
-			const auto& ions = sps.getIons();
-			Vector3D_Decart::Vector3D_Dec h(0.0, 0.0, 0.0);
-
-			if (sps.exchange) {
-				const auto& exchange = sps.getExchangeIntegral().get_exchange_integral();
-				const auto mode = sps.getExchangeIntegralInit();
-				const auto& indices = lattice.getNeighborIndices();
-				const auto& mapping = lattice.getMatrixIndexBySlot();
-				const std::size_t count = lattice.getNeighborCount();
-				const std::size_t base = i * count;
-				const auto first = mapping.begin() + base;
-
-				for (std::size_t a = 0; a < count; ++a) {
-					const auto j = static_cast<std::size_t>(indices[base + a]);
-					const auto current = first + a;
-					const std::size_t k = *current;
-
-					// Периодические слоты могут ссылаться на одну и ту же связь.
-					if (j == i || std::find(first, current, k) != current) {
-						continue;
-					}
-
-					h += exchange_field(exchange, mode, ions, i, j, k);
-				}
-			}
-
-			if (sps.ion_anisotropy) {
-				h += anisotropic_field(
-					sps.getSingle_Ion_Anisotropy().get_Single_Ion_Anisotropy(),
-					sps.getSingle_Ion_Anisotropy_Init(), ions, i,sps.anisotropy_direction);
-			}
-
-			if (sps.Zeeman) {
-				h += Zeenman_field(
-					sps.getZeenmanTerm().get_Zeeman_Term(),
-					sps.getZeeman_Term_Init(), sps.getMagneticField(), sps.mu_B, i);
-			}
-
-			return h;
-		}
-	}
-
 	inline double Hamiltonan(FaustSpinSystemInit& sps) {
-		return(sps.exchange ? HamiltonianTermsAndMinAlgorithms::exchange_interaction_term(sps) : 0.0)
+		return(sps.exchange ? ::exchange_interaction_term(sps) : 0.0)
 			+ (sps.ion_anisotropy ? HamiltonianTermsAndMinAlgorithms::single_ion_anisotropy_term(sps) : 0.0)
 			+ (sps.Zeeman ? HamiltonianTermsAndMinAlgorithms::Zeenman_Term(sps) : 0.0);
 	}
@@ -617,7 +384,7 @@ namespace FaustSpin {
 			if (sps.ion_anisotropy == true) {
 
 			}
-			auto h =HamiltonianTermsAndMinAlgorithms::Local_field(sps, i);
+			auto h =LFF::Local_field(sps, i);
 			double h_norm = Vector3D_Decart::norm(h);
 
 			if (h_norm > 1.0e-15) {

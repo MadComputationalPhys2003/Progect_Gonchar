@@ -141,6 +141,8 @@
     <ClInclude Include="1D\Neighbors_1D.h" />
     <ClInclude Include="2D\Neighbors_2D_Cube.h" />
     <ClInclude Include="3D\Neighbors_3D_Cube.h" />
+    <ClInclude Include="Faust math\Local_Field_Functions.h" />
+    <ClInclude Include="Faust math\Quasiclassical_Hamiltonian.h" />
     <ClInclude Include="FaustSpin.h" />
     <ClInclude Include="FaustSpinSimulation.h" />
     <ClInclude Include="Header.h" />

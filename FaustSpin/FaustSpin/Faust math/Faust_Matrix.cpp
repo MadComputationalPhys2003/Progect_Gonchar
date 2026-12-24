@@ -11,9 +11,14 @@ namespace FM {
 			if (rows==0||cols==0) {
 				throw std::invalid_argument("rows and cols must be greater than 0");
 			}
+			if (rows > matrix.max_size() / cols) {
+				throw std::length_error(
+					"Matrix dimensions are too large"
+				);
+			}
 			matrix.resize(rows * cols);
 		};
-		Matrix::operator double() const {
+		explicit Matrix::operator double() const {
 			if (rows == 1 && cols == 1) {
 				return matrix[0];
 			}
@@ -45,6 +50,11 @@ namespace FM {
 			return res;
 		};
 		Matrix& Matrix::operator*=(const Matrix& rhs) {
+			if (rows != rhs.cols || cols != rhs.rows) {
+				throw std::invalid_argument(
+					"Incompatible matrix dimensions"
+				);
+			}
 			Matrix res(rows, rhs.get_cols());
 			double sum = 0.0;
 			for (size_t i = 0; i < rows; i++) {
@@ -60,6 +70,7 @@ namespace FM {
 			return *this;
 		};
 		Matrix& Matrix::operator*=(double scalar) {
+
 			Matrix res = *this;
 			for(size_t i=0;i<res.get_rows();i++) {
 				for(size_t j=0;j<res.get_cols();j++) {
@@ -70,6 +81,11 @@ namespace FM {
 			return *this;
 		};
 		Matrix& Matrix::operator +=(const Matrix& rhs) {
+			if (rows != rhs.rows || cols != rhs.cols) {
+				throw std::invalid_argument(
+					"Incompatible matrix dimensions"
+				);
+			}
 			Matrix res = *this;
 			size_t k = 0;
 			for (size_t i = 0; i < res.get_rows(); i++) {
@@ -82,6 +98,11 @@ namespace FM {
 			return *this;
 		};
 		Matrix& Matrix::operator -=(const Matrix& rhs) {
+			if (rows != rhs.rows || cols != rhs.cols) {
+				throw std::invalid_argument(
+					"Incompatible matrix dimensions"
+				);
+			}
 			Matrix res = *this;
 			size_t k = 0;
 			for (size_t i = 0; i < res.get_rows(); i++) {
