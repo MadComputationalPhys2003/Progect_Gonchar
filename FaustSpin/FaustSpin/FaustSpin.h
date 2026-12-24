@@ -82,7 +82,6 @@ namespace FaustSpin {
 	struct NeighborInit {
 	private:
 		Dimension dim;
-		//LatticeType lt;
 		NeighborData ND1D;
 		NeighborData ND2D;
 		NeighborData ND3D;

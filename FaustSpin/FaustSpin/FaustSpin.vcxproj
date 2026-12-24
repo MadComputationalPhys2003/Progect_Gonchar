@@ -129,7 +129,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Faust math\Faust_Matrix.cpp" />
-    <ClCompile Include="FaustSpin.cpp" />
+    <ClCompile Include="FaustSpinRun.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Additional calculus\Angles.h" />
